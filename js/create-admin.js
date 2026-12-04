@@ -51,6 +51,8 @@
   let failedAttempts = 0;
   let lockedUntil = 0;
   let firebaseReady = false;
+  let businessesLoaded = false;
+  let provisionableBusinesses = [];
 
   /* ------------------------------------------------------------------ *
    * Small helpers
@@ -80,32 +82,13 @@
     return state && Array.isArray(state.users) ? state.users : [];
   }
 
-  function businessChoices() {
-    const state = readLocalState();
-    if (state && state.businesses) {
-      const values = Array.isArray(state.businesses)
-        ? state.businesses
-        : Object.values(state.businesses);
-      if (values.length) return values;
-    }
-    return (window.INVENTORY_MOCK_DATA || {}).businesses || [];
-  }
-
-  function renderBusinessChoices() {
-    const choices = businessChoices();
+  function renderBusinessChoices(choices) {
     businessOptions.replaceChildren();
     if (!choices.length) {
-      const label = document.createElement("label");
-      label.className = "business-check-option";
-      const checkbox = document.createElement("input");
-      checkbox.type = "checkbox";
-      checkbox.name = "adminAssignedBusiness";
-      checkbox.value = "townmart";
-      checkbox.checked = true;
-      const text = document.createElement("span");
-      text.textContent = "Town Mart";
-      label.append(checkbox, text);
-      businessOptions.appendChild(label);
+      const empty = document.createElement("p");
+      empty.className = "form-note";
+      empty.textContent = "No businesses are available. Create a business before assigning an admin account.";
+      businessOptions.appendChild(empty);
       return;
     }
     choices.forEach(function (business) {
@@ -121,6 +104,26 @@
       label.append(checkbox, text);
       businessOptions.appendChild(label);
     });
+  }
+
+  async function loadBusinessChoices() {
+    if (!firebaseReady || businessesLoaded) return;
+    try {
+      if (typeof window.listBusinessesFromFirestore !== "function") {
+        throw new Error("Business records are unavailable from Firestore.");
+      }
+      provisionableBusinesses = await window.listBusinessesFromFirestore();
+      businessesLoaded = true;
+      renderBusinessChoices(provisionableBusinesses);
+      saveButton.disabled = provisionableBusinesses.length === 0;
+      if (!provisionableBusinesses.length) {
+        setMessage(formError, "Create a business before assigning an admin account.");
+      }
+    } catch (error) {
+      renderBusinessChoices([]);
+      saveButton.disabled = true;
+      setMessage(formError, error.message || "Could not load businesses from Firestore.");
+    }
   }
 
   function selectedBusinessIds() {
@@ -203,7 +206,7 @@
     gate.hidden = unlocked;
     consoleSection.hidden = !unlocked;
     if (unlocked) {
-      renderBusinessChoices();
+      loadBusinessChoices();
       loadAdminList();
     }
   }
@@ -263,7 +266,7 @@
     if (typeof window.createAuthAccount === "function") {
       firebaseReady = true;
       setStatus("Firebase ready", "ok");
-      saveButton.disabled = false;
+      loadBusinessChoices();
       loadAdminList();
       return;
     }
@@ -494,7 +497,7 @@
       }
 
       createForm.reset();
-      renderBusinessChoices();
+      renderBusinessChoices(provisionableBusinesses);
       setMessage(
         successMessage,
         "Admin account created for " +

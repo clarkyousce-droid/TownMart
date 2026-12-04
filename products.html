@@ -6,9 +6,9 @@
     <meta name="theme-color" content="#d7d8ce" />
     <title>Town Mart | Products</title>
     <link rel="stylesheet" href="styles.css" />
-    <script src="mock-data.js" defer></script>
-    <script type="module" src="firebase.js?v=6"></script>
-    <script src="app.js" defer></script>
+    <script src="js/mock-data.js" defer></script>
+    <script type="module" src="js/firebase.js?v=8"></script>
+    <script src="js/app.js" defer></script>
   </head>
   <body class="app-body" data-page="products">
     <div class="app-frame">
@@ -17,8 +17,11 @@
           ><span class="brand-seal">TM</span><span>Town Mart</span></a
         >
         <nav class="main-nav" aria-label="Main navigation">
-          <a class="nav-pill" href="admin-panel.html">Panel</a
+          <a class="nav-pill" href="dashboard.html">Inventory</a>
+          <a class="nav-pill" href="admin-panel.html">Owner Panel</a
           ><a class="nav-pill" href="checkout.html">Checkouts</a
+          ><a class="nav-pill" id="productsStaffRequestNavLink" href="StaffRequest.html" hidden
+            >Request</a
           ><a class="nav-pill active" href="products.html" aria-current="page"
             >Product</a
           ><a class="nav-pill" href="history.html">History</a
@@ -42,7 +45,7 @@
               id="openProductDialogButton"
               type="button"
             >
-              ＋ Add Product
+              + Add Product
             </button>
           </div>
           <div class="product-metrics">
@@ -114,7 +117,8 @@
                   <th>Products</th>
                   <th>Category</th>
                   <th>Price</th>
-                  <th>Stock</th>
+                  <th>Products stock</th>
+                  <th>Expiry / stock age</th>
                   <th>Status</th>
                   <th>Action</th>
                 </tr>
@@ -122,7 +126,7 @@
               <tbody id="productTableRows"></tbody>
               <tfoot>
                 <tr>
-                  <td colspan="7">
+                  <td colspan="8">
                     <div class="product-empty" id="productPageEmpty" hidden>
                       No products match your search. Add a product above to get
                       started.
@@ -162,7 +166,7 @@
                 id="productPhotoPreview"
                 alt="Product photo preview"
                 hidden
-              /><span class="photo-plus" aria-hidden="true">＋</span
+              /><span class="photo-plus" aria-hidden="true">+</span
               ><span id="productPhotoHint">Add photo</span></label
             ><input
               class="visually-hidden"
@@ -175,7 +179,7 @@
               id="resetProductPhotoButton"
               type="button"
             >
-              ↺ Reset photo
+              ↻ Reset photo
             </button>
           </div>
           <div class="form-fields">
@@ -213,7 +217,7 @@
             >
             <div class="form-pair">
               <label class="form-field" for="productQuantityInput"
-                >Starting quantity<input
+                >Starting Inventory quantity<input
                   id="productQuantityInput"
                   name="quantity"
                   type="number"
@@ -232,6 +236,8 @@
                   required
               /></label>
             </div>
+            <label class="form-field" for="productExpiryDateInput">Expiry date for starting stock<input id="productExpiryDateInput" name="expiryDate" type="date" /></label>
+            <p class="form-note">New stock is placed in Inventory. For an existing item, use Add stock to record a separate batch and expiry. Move stock to Products for checkout when it is ready.</p>
           </div>
         </div>
         <p class="form-message" id="productFormMessage" role="status"></p>
@@ -258,7 +264,7 @@
         <div class="dialog-heading">
           <div>
             <p class="eyebrow">STOCK MANAGEMENT</p>
-            <h2 id="addStockHeading">Add stock</h2>
+        <h2 id="addStockHeading">Put stock back</h2>
           </div>
           <button
             class="dialog-close"
@@ -270,8 +276,10 @@
           </button>
         </div>
         <p class="stock-product-current" id="stockProductCurrent"></p>
+        <p class="form-note">Each delivery is saved as a separate batch, so its expiry date stays visible.</p>
+        <label class="form-field" for="stockExpiryDateInput" id="stockExpiryField">Expiry date for this stock batch<input id="stockExpiryDateInput" type="date" /></label>
         <label class="form-field" for="stockQuantityInput"
-          >Quantity to add<input
+          ><span id="stockQuantityLabel">Quantity to put back</span><input
             id="stockQuantityInput"
             type="number"
             min="1"
@@ -286,9 +294,28 @@
             type="button"
           >
             Cancel</button
-          ><button class="button button-primary" type="submit">
-            Add quantity
+          ><button class="button button-primary" id="addStockSubmitButton" type="submit">
+            Confirm return
           </button>
+        </div>
+      </form>
+    </dialog>
+    <dialog class="app-dialog" id="moveToInventoryDialog" aria-labelledby="moveToInventoryHeading">
+      <form class="dialog-form" id="moveToInventoryForm">
+        <div class="dialog-heading">
+          <div>
+            <p class="eyebrow">STOCK TRANSFER</p>
+            <h2 id="moveToInventoryHeading">Move stock to Inventory</h2>
+          </div>
+          <button class="dialog-close" id="closeMoveToInventoryButton" type="button" aria-label="Close">×</button>
+        </div>
+        <p class="stock-product-current" id="moveToInventoryAvailable"></p>
+        <p class="form-note">This moves only the selected units from Products / checkout allocation into Inventory. Total stock stays the same.</p>
+        <label class="form-field" for="moveToInventoryQuantity">Quantity to move<input id="moveToInventoryQuantity" type="number" min="1" step="1" value="1" required /></label>
+        <p class="form-message" id="moveToInventoryError" role="alert"></p>
+        <div class="dialog-actions">
+          <button class="button button-cancel" id="cancelMoveToInventoryButton" type="button">Cancel</button>
+          <button class="button button-primary" id="confirmMoveToInventoryButton" type="submit">Move quantity</button>
         </div>
       </form>
     </dialog>

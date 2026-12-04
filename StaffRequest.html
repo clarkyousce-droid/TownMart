@@ -6,8 +6,9 @@
     <meta name="theme-color" content="#d7d8ce" />
     <title>Town Mart | Staff Request</title>
     <link rel="stylesheet" href="styles.css" />
-    <script src="mock-data.js" defer></script>
-    <script src="app.js" defer></script>
+    <script src="js/mock-data.js" defer></script>
+    <script type="module" src="js/firebase.js?v=8"></script>
+    <script src="js/app.js" defer></script>
   </head>
   <body class="app-body staff-body" data-page="staff-request">
     <div class="app-frame staff-frame">
@@ -27,6 +28,7 @@
             href="StaffRequest.html"
             aria-current="page"
             >Request</a
+          ><a class="nav-pill" href="checkout.html">Checkout</a
           ><a
             class="nav-pill"
             id="requestSettingsNavLink"
@@ -48,7 +50,7 @@
           <form class="staff-request-form">
             <div class="staff-request-photo-column">
               <label class="staff-request-photo" for="staffRequestPhotoInput"
-                ><span aria-hidden="true">＋</span
+                ><img id="staffRequestPhotoPreview" alt="Selected request photo" hidden /><span aria-hidden="true">+</span
                 ><small>Add photo</small></label
               ><input
                 class="visually-hidden"
@@ -88,7 +90,7 @@
               ><button
                 class="button button-primary"
                 id="submitStaffRequestButton"
-                type="button"
+                type="submit"
               >
                 Confirm
               </button>

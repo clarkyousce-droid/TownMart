@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
 import '../../core/utils.dart';
+import '../../core/expiry.dart';
 import '../../models/models.dart';
 import '../../state/app_scope.dart';
 import '../../widgets/common.dart';
@@ -32,15 +33,17 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
   List<Product> _visible(List<Product> products) {
     final query = _query.trim().toLowerCase();
-    return products.where((product) {
-      final haystack =
-          '${product.name} ${product.category} ${product.store}'.toLowerCase();
-      final isOut = product.quantity == 0;
-      return (query.isEmpty || haystack.contains(query)) &&
-          (_category.isEmpty || product.category == _category) &&
-          (_status.isEmpty ||
-              (_status == 'out' ? isOut : !isOut));
-    }).toList(growable: false);
+    return products
+        .where((product) {
+          final haystack =
+              '${product.name} ${product.category} ${product.store}'
+                  .toLowerCase();
+          final isOut = product.quantity == 0;
+          return (query.isEmpty || haystack.contains(query)) &&
+              (_category.isEmpty || product.category == _category) &&
+              (_status.isEmpty || (_status == 'out' ? isOut : !isOut));
+        })
+        .toList(growable: false);
   }
 
   void _toggle(String id, bool selected) {
@@ -76,8 +79,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
   Future<void> _confirmRemove(List<Product> products) async {
     if (_selected.isEmpty) return;
-    final chosen =
-        products.where((product) => _selected.contains(product.id)).length;
+    final chosen = products
+        .where((product) => _selected.contains(product.id))
+        .length;
     final proceed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -104,8 +108,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
     if (proceed != true || !mounted) return;
 
     final controller = AppScope.of(context);
-    final error = await controller
-        .run(() => controller.repo.removeProducts(_selected.toList()));
+    final error = await controller.run(
+      () => controller.repo.removeProducts(_selected.toList()),
+    );
     if (!mounted) return;
     if (error != null) {
       showAppToast(context, error);
@@ -132,9 +137,11 @@ class _ProductsScreenState extends State<ProductsScreen> {
     final active = products.where((p) => p.quantity > 0).length;
     final out = products.where((p) => p.quantity == 0).length;
     final low = products
-        .where((p) =>
-            p.quantity > 0 &&
-            p.quantity <= (p.lowStockThreshold ?? prefs.lowStockThreshold))
+        .where(
+          (p) =>
+              p.quantity > 0 &&
+              p.quantity <= (p.lowStockThreshold ?? prefs.lowStockThreshold),
+        )
         .length;
 
     final allSelected =
@@ -148,12 +155,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
           padding: const EdgeInsets.only(top: 28, bottom: 45),
           child: Column(
             children: [
-              _overviewCard(
-                total: total,
-                active: active,
-                out: out,
-                low: low,
-              ),
+              _overviewCard(total: total, active: active, out: out, low: low),
               const SizedBox(height: 16),
               Container(
                 decoration: BoxDecoration(
@@ -174,8 +176,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                       if (visible.isEmpty)
                         EmptyState(
                           title: 'No products match your search.',
-                          message:
-                              'Add a product above to get started.',
+                          message: 'Add a product above to get started.',
                           icon: Icons.inventory_2_outlined,
                           compact: true,
                         )
@@ -312,10 +313,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
             style: const TextStyle(fontSize: 10, color: Color(0xFF697064)),
           ),
           const SizedBox(height: 5),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 25, height: 1.1),
-          ),
+          Text(value, style: const TextStyle(fontSize: 25, height: 1.1)),
           const SizedBox(height: 4),
           Text(
             caption,
@@ -398,7 +396,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
         child: DataTable(
           headingRowHeight: 38,
           dataRowMinHeight: 46,
-          dataRowMaxHeight: 56,
+          dataRowMaxHeight: 100,
           columnSpacing: 26,
           horizontalMargin: 12,
           showCheckboxColumn: false,
@@ -408,6 +406,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
             const DataColumn(label: Text('Category')),
             const DataColumn(label: Text('Price')),
             const DataColumn(label: Text('Stock')),
+            const DataColumn(label: Text('Expiry / age')),
             const DataColumn(label: Text('Status')),
             const DataColumn(label: Text('Action')),
           ],
@@ -419,39 +418,85 @@ class _ProductsScreenState extends State<ProductsScreen> {
                   DataCell(
                     AppCheckbox(
                       value: _selected.contains(product.id),
-                      onChanged: (value) =>
-                          _toggle(product.id, value ?? false),
+                      onChanged: (value) => _toggle(product.id, value ?? false),
                     ),
                   ),
                   DataCell(_nameCell(product)),
-                  DataCell(Text(
-                    product.category,
-                    style: const TextStyle(fontSize: 11),
-                  )),
-                  DataCell(Text(
-                    moneyCents(product.priceCents),
-                    style: const TextStyle(fontSize: 11),
-                  )),
-                  DataCell(Text(
-                    '${product.quantity}',
-                    style: const TextStyle(fontSize: 11),
-                  )),
-                  DataCell(stockStatusBadge(
-                    product.quantity,
-                    product.lowStockThreshold ?? prefs.lowStockThreshold,
-                  )),
                   DataCell(
-                    Row(
+                    Text(
+                      product.category,
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                  ),
+                  DataCell(
+                    Text(
+                      moneyCents(product.priceCents),
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                  ),
+                  DataCell(
+                    Text(
+                      '${product.quantity}',
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                  ),
+                  DataCell(
+                    SizedBox(
+                      width: 150,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            nextExpiryLabel(product),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            'Stock updated ${stockAgeDays(product)?.toString() ?? '—'}d ago · ${product.activeBatches.length} batch(es)',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: AppColors.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  DataCell(
+                    stockStatusBadge(
+                      product.quantity,
+                      product.lowStockThreshold ?? prefs.lowStockThreshold,
+                    ),
+                  ),
+                  DataCell(
+                    Wrap(
+                      spacing: 5,
+                      runSpacing: 4,
                       children: [
                         AppButton(
                           label: '＋ Add stock',
                           onPressed: () => _addStock(product),
                         ),
-                        const SizedBox(width: 6),
                         AppButton(
                           label: 'Edit',
                           onPressed: () => _openForm(product: product),
                         ),
+                        if (product.quantity >
+                            product.checkoutAvailableQuantity)
+                          AppButton(
+                            label: 'Move to Products',
+                            onPressed: () =>
+                                _moveCatalogStock(product, 'TO_PRODUCTS'),
+                          ),
+                        if (product.checkoutAvailableQuantity > 0)
+                          AppButton(
+                            label: 'Move to Inventory',
+                            onPressed: () =>
+                                _moveCatalogStock(product, 'TO_INVENTORY'),
+                          ),
                       ],
                     ),
                   ),
@@ -461,6 +506,51 @@ class _ProductsScreenState extends State<ProductsScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _moveCatalogStock(Product product, String direction) async {
+    final available = direction == 'TO_PRODUCTS'
+        ? product.quantity - product.checkoutAvailableQuantity
+        : product.checkoutAvailableQuantity;
+    final field = TextEditingController(text: available.toString());
+    final quantity = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          direction == 'TO_PRODUCTS' ? 'Move to Products' : 'Move to Inventory',
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${product.name} · $available units available'),
+            TextField(
+              controller: field,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Quantity'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, int.tryParse(field.text)),
+            child: const Text('Move'),
+          ),
+        ],
+      ),
+    );
+    field.dispose();
+    if (quantity == null || !mounted) return;
+    final c = AppScope.of(context);
+    final error = await c.run(
+      () => c.repo.moveCatalogStock(product.id, quantity, direction),
+    );
+    if (mounted) showAppToast(context, error ?? 'Stock moved successfully.');
   }
 
   Widget _nameCell(Product product) {
@@ -511,6 +601,7 @@ class _ProductDialogState extends State<ProductDialog> {
   late final TextEditingController _quantity;
   late final TextEditingController _price;
   String _category = '';
+  DateTime? _expiryDate;
   String _photo = '';
   String? _message;
   bool _saving = false;
@@ -524,7 +615,9 @@ class _ProductDialogState extends State<ProductDialog> {
     _name = TextEditingController(text: product?.name ?? '');
     _quantity = TextEditingController(text: '${product?.quantity ?? 0}');
     _price = TextEditingController(
-      text: product == null ? '' : (product.priceCents / 100).toStringAsFixed(2),
+      text: product == null
+          ? ''
+          : (product.priceCents / 100).toStringAsFixed(2),
     );
     _category = product?.category ?? '';
     _photo = product?.photo ?? '';
@@ -553,8 +646,13 @@ class _ProductDialogState extends State<ProductDialog> {
     }
     if (quantity > 100000 || price > 1000000) {
       setState(
-        () => _message =
-            'Use whole stock from 0 to 100,000 and a price from 0 to 1,000,000.',
+        () => _message = 'Use whole stock from 0 to 100,000 and a price from 0 to 1,000,000.',
+      );
+      return;
+    }
+    if (!_editing && quantity > 0 && _expiryDate == null) {
+      setState(
+        () => _message = 'Choose an expiry date for the starting stock.',
       );
       return;
     }
@@ -569,6 +667,7 @@ class _ProductDialogState extends State<ProductDialog> {
       price: price,
       photo: _photo,
       emoji: widget.product?.emoji ?? '',
+      expiryDate: _expiryDate == null ? '' : formatExpiryDate(_expiryDate!),
     );
     final error = await controller.run(
       () => _editing
@@ -696,9 +795,11 @@ class _ProductDialogState extends State<ProductDialog> {
                                   _label('Starting quantity'),
                                   TextField(
                                     controller: _quantity,
+                                    readOnly: _editing,
                                     keyboardType: TextInputType.number,
                                     decoration: const InputDecoration(
                                       hintText: '0',
+                                      helperText: 'Stock changes use the stock actions.',
                                     ),
                                   ),
                                 ],
@@ -722,6 +823,15 @@ class _ProductDialogState extends State<ProductDialog> {
                             ),
                           ],
                         ),
+                        if (!_editing) ...[
+                          const SizedBox(height: 12),
+                          ExpiryDateField(
+                            value: _expiryDate,
+                            label: 'Expiry date for starting stock',
+                            onChanged: (date) =>
+                                setState(() => _expiryDate = date),
+                          ),
+                        ],
                       ],
                     );
 
@@ -759,7 +869,10 @@ class _ProductDialogState extends State<ProductDialog> {
                   const SizedBox(height: 12),
                   Text(
                     _message!,
-                    style: const TextStyle(fontSize: 11, color: Color(0xFFb52d28)),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFFb52d28),
+                    ),
                   ),
                 ],
                 const SizedBox(height: 18),
@@ -804,12 +917,12 @@ class _ProductDialogState extends State<ProductDialog> {
   }
 
   Widget _label(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 5),
-        child: Text(
-          text,
-          style: const TextStyle(fontSize: 10, color: Color(0xFF716c67)),
-        ),
-      );
+    padding: const EdgeInsets.only(bottom: 5),
+    child: Text(
+      text,
+      style: const TextStyle(fontSize: 10, color: Color(0xFF716c67)),
+    ),
+  );
 }
 
 // -------------------------------------------------------------- add stock
@@ -825,6 +938,7 @@ class AddStockDialog extends StatefulWidget {
 
 class _AddStockDialogState extends State<AddStockDialog> {
   final _controller = TextEditingController(text: '1');
+  DateTime? _expiryDate;
   bool _saving = false;
 
   @override
@@ -836,10 +950,19 @@ class _AddStockDialogState extends State<AddStockDialog> {
   Future<void> _submit() async {
     if (_saving) return;
     final quantity = int.tryParse(_controller.text.trim()) ?? 0;
+    if (_expiryDate == null) {
+      showAppToast(context, 'Choose an expiry date for this stock batch.');
+      return;
+    }
     setState(() => _saving = true);
     final controller = AppScope.of(context);
-    final error = await controller
-        .run(() => controller.repo.addStock(widget.product.id, quantity));
+    final error = await controller.run(
+      () => controller.repo.addStock(
+        widget.product.id,
+        quantity,
+        formatExpiryDate(_expiryDate!),
+      ),
+    );
     if (!mounted) return;
     if (error != null) {
       setState(() => _saving = false);
@@ -890,7 +1013,10 @@ class _AddStockDialogState extends State<AddStockDialog> {
               const SizedBox(height: 12),
               Text(
                 'Add stock · ${widget.product.name}',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const SizedBox(height: 4),
               Text(
@@ -898,6 +1024,17 @@ class _AddStockDialogState extends State<AddStockDialog> {
                 style: const TextStyle(fontSize: 11, color: AppColors.muted),
               ),
               const SizedBox(height: 14),
+              ExpiryDateField(
+                value: _expiryDate,
+                label: 'Expiry date for this stock batch',
+                onChanged: (date) => setState(() => _expiryDate = date),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Each restock stays separate so its expiry is easy to check.',
+                style: TextStyle(fontSize: 11, color: AppColors.muted),
+              ),
+              const SizedBox(height: 8),
               const Text(
                 'Quantity to add',
                 style: TextStyle(fontSize: 10, color: Color(0xFF716c67)),

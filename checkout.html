@@ -6,27 +6,30 @@
     <meta name="theme-color" content="#d7d8ce" />
     <title>Town Mart | Checkouts</title>
     <link rel="stylesheet" href="styles.css" />
-    <script src="mock-data.js" defer></script>
-    <script src="app.js" defer></script>
+    <script src="js/mock-data.js" defer></script>
+    <script type="module" src="js/firebase.js?v=8"></script>
+    <script src="js/app.js" defer></script>
   </head>
-  <body class="app-body" data-page="checkout">
-    <div class="app-frame">
-      <header class="app-header">
-        <a class="brand" href="dashboard.html"
+  <body class="app-body staff-body" data-page="checkout">
+    <div class="app-frame staff-frame">
+      <header class="app-header staff-header">
+        <a class="brand" href="StaffDashboard.html"
           ><span class="brand-seal">TM</span><span>Town Mart</span></a
         >
-        <nav class="main-nav" aria-label="Main navigation">
-          <a class="nav-pill" href="admin-panel.html">Panel</a
-          ><a class="nav-pill active" href="checkout.html" aria-current="page"
-            >Checkouts</a
+        <nav class="main-nav" aria-label="Staff navigation">
+          <a class="nav-pill" href="StaffDashboard.html">Inventory</a
+          ><a class="nav-pill" href="StaffRequest.html">Request</a
           ><a class="nav-pill" href="products.html">Product</a
-          ><a class="nav-pill" href="history.html">History</a
-          ><a
-            class="nav-pill profile-pill profile-link"
-            href="admin-panel.html#settingsView"
-            aria-label="Open profile settings"
-            ><span class="profile-avatar" id="checkoutHeaderAvatar">A</span></a
-          >
+          ><a class="nav-pill active" href="checkout.html" aria-current="page"
+            >Checkout</a
+          ><a class="nav-pill" href="StaffSettings.html">Settings</a>
+        </nav>
+        <nav class="main-nav" id="checkoutAdminNavigation" aria-label="Main navigation" hidden>
+          <a class="nav-pill" href="dashboard.html">Inventory</a>
+          <a class="nav-pill" href="admin-panel.html">Owner Panel</a>
+          <a class="nav-pill active" href="checkout.html" aria-current="page">Checkouts</a>
+          <a class="nav-pill" href="products.html">Product</a>
+          <a class="nav-pill" href="history.html">History</a>
         </nav>
       </header>
       <main class="checkout-page-content">
@@ -36,7 +39,6 @@
             <h1>Checkouts</h1>
             <p>Select products, set quantities, and complete the sale.</p>
           </div>
-          <a class="button button-soft" href="dashboard.html">QR Checkout</a>
         </div>
         <div class="checkout-workspace">
           <section class="checkout-products-panel">

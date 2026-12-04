@@ -4,7 +4,10 @@
 library;
 
 class BusinessPreferences {
-  const BusinessPreferences({this.compactCards = false, this.lowStockThreshold = 5});
+  const BusinessPreferences({
+    this.compactCards = false,
+    this.lowStockThreshold = 5,
+  });
 
   final bool compactCards;
   final int lowStockThreshold;
@@ -16,9 +19,9 @@ class BusinessPreferences {
       );
 
   Map<String, dynamic> toJson() => {
-        'compactCards': compactCards,
-        'lowStockThreshold': lowStockThreshold,
-      };
+    'compactCards': compactCards,
+    'lowStockThreshold': lowStockThreshold,
+  };
 
   BusinessPreferences copyWith({bool? compactCards, int? lowStockThreshold}) =>
       BusinessPreferences(
@@ -35,13 +38,16 @@ class Category {
   final String name;
 
   factory Category.fromJson(Map<String, dynamic> json) => Category(
-        id: json['id'] as String? ?? '',
-        businessId: json['businessId'] as String? ?? '',
-        name: json['name'] as String? ?? '',
-      );
+    id: json['id'] as String? ?? '',
+    businessId: json['businessId'] as String? ?? '',
+    name: json['name'] as String? ?? '',
+  );
 
-  Map<String, dynamic> toJson() =>
-      {'id': id, 'businessId': businessId, 'name': name};
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'businessId': businessId,
+    'name': name,
+  };
 }
 
 class Product {
@@ -57,8 +63,13 @@ class Product {
     this.photo,
     this.emoji,
     this.code,
+    this.barcode = '',
+    this.catalogListed = true,
+    this.checkoutQuantity,
     this.createdAt,
-  });
+    List<StockBatch>? batches,
+    this.lastStockUpdateAt,
+  }) : batches = batches ?? <StockBatch>[];
 
   final String id;
   final String businessId;
@@ -71,10 +82,30 @@ class Product {
   final String? photo;
   final String? emoji;
   final String? code;
+  final String barcode;
+  final bool catalogListed;
+  final int? checkoutQuantity;
   final String? createdAt;
+  final List<StockBatch> batches;
+  final String? lastStockUpdateAt;
+
+  List<StockBatch> get activeBatches {
+    final active = batches.where((batch) => batch.quantity > 0).toList();
+    if (active.isNotEmpty || quantity < 1) return active;
+    return [
+      StockBatch(
+        id: 'legacy-$id',
+        quantity: quantity,
+        expiryDate: '',
+        receivedAt: createdAt ?? '',
+      ),
+    ];
+  }
 
   /// Price in pesos; kept for parity with legacy records that only stored `price`.
   double get price => priceCents / 100;
+  int get checkoutAvailableQuantity =>
+      catalogListed ? (checkoutQuantity ?? quantity) : 0;
 
   factory Product.fromJson(Map<String, dynamic> json) {
     final cents = json['priceCents'];
@@ -82,8 +113,8 @@ class Product {
     final resolvedCents = cents is num
         ? cents.toInt()
         : legacyPrice is num
-            ? (legacyPrice * 100).round()
-            : 0;
+        ? (legacyPrice * 100).round()
+        : 0;
     return Product(
       id: json['id'] as String? ?? '',
       businessId: json['businessId'] as String? ?? '',
@@ -96,24 +127,40 @@ class Product {
       photo: json['photo'] as String?,
       emoji: json['emoji'] as String?,
       code: json['code'] as String?,
+      barcode: json['barcode'] as String? ?? '',
+      catalogListed: json['catalogListed'] != false,
+      checkoutQuantity: (json['checkoutQuantity'] as num?)?.toInt(),
       createdAt: json['createdAt'] as String?,
+      batches:
+          (json['batches'] as List<dynamic>?)
+              ?.map(
+                (entry) => StockBatch.fromJson(entry as Map<String, dynamic>),
+              )
+              .toList() ??
+          <StockBatch>[],
+      lastStockUpdateAt: json['lastStockUpdateAt'] as String?,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'businessId': businessId,
-        'name': name,
-        'category': category,
-        'store': store,
-        'priceCents': priceCents,
-        'quantity': quantity,
-        if (lowStockThreshold != null) 'lowStockThreshold': lowStockThreshold,
-        if (photo != null) 'photo': photo,
-        if (emoji != null) 'emoji': emoji,
-        if (code != null) 'code': code,
-        if (createdAt != null) 'createdAt': createdAt,
-      };
+    'id': id,
+    'businessId': businessId,
+    'name': name,
+    'category': category,
+    'store': store,
+    'priceCents': priceCents,
+    'quantity': quantity,
+    if (lowStockThreshold != null) 'lowStockThreshold': lowStockThreshold,
+    if (photo != null) 'photo': photo,
+    if (emoji != null) 'emoji': emoji,
+    if (code != null) 'code': code,
+    'barcode': barcode,
+    'catalogListed': catalogListed,
+    if (checkoutQuantity != null) 'checkoutQuantity': checkoutQuantity,
+    if (createdAt != null) 'createdAt': createdAt,
+    'batches': batches.map((batch) => batch.toJson()).toList(),
+    if (lastStockUpdateAt != null) 'lastStockUpdateAt': lastStockUpdateAt,
+  };
 
   Product copyWith({
     String? name,
@@ -124,21 +171,58 @@ class Product {
     int? lowStockThreshold,
     String? photo,
     String? emoji,
-  }) =>
-      Product(
-        id: id,
-        businessId: businessId,
-        name: name ?? this.name,
-        category: category ?? this.category,
-        store: store ?? this.store,
-        priceCents: priceCents ?? this.priceCents,
-        quantity: quantity ?? this.quantity,
-        lowStockThreshold: lowStockThreshold ?? this.lowStockThreshold,
-        photo: photo ?? this.photo,
-        emoji: emoji ?? this.emoji,
-        code: code,
-        createdAt: createdAt,
-      );
+    List<StockBatch>? batches,
+    String? lastStockUpdateAt,
+    String? barcode,
+    bool? catalogListed,
+    int? checkoutQuantity,
+  }) => Product(
+    id: id,
+    businessId: businessId,
+    name: name ?? this.name,
+    category: category ?? this.category,
+    store: store ?? this.store,
+    priceCents: priceCents ?? this.priceCents,
+    quantity: quantity ?? this.quantity,
+    lowStockThreshold: lowStockThreshold ?? this.lowStockThreshold,
+    photo: photo ?? this.photo,
+    emoji: emoji ?? this.emoji,
+    code: code,
+    barcode: barcode ?? this.barcode,
+    catalogListed: catalogListed ?? this.catalogListed,
+    checkoutQuantity: checkoutQuantity ?? this.checkoutQuantity,
+    createdAt: createdAt,
+    batches: batches ?? this.batches,
+    lastStockUpdateAt: lastStockUpdateAt ?? this.lastStockUpdateAt,
+  );
+}
+
+class StockBatch {
+  const StockBatch({
+    required this.id,
+    required this.quantity,
+    required this.expiryDate,
+    required this.receivedAt,
+  });
+
+  final String id;
+  final int quantity;
+  final String expiryDate;
+  final String receivedAt;
+
+  factory StockBatch.fromJson(Map<String, dynamic> json) => StockBatch(
+    id: json['id'] as String? ?? '',
+    quantity: (json['quantity'] as num?)?.toInt() ?? 0,
+    expiryDate: json['expiryDate'] as String? ?? '',
+    receivedAt: json['receivedAt'] as String? ?? '',
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'quantity': quantity,
+    'expiryDate': expiryDate,
+    'receivedAt': receivedAt,
+  };
 }
 
 class StockMovement {
@@ -165,28 +249,28 @@ class StockMovement {
   final String timestamp;
 
   factory StockMovement.fromJson(Map<String, dynamic> json) => StockMovement(
-        id: json['id'] as String? ?? '',
-        businessId: json['businessId'] as String? ?? '',
-        itemId: json['itemId'] as String? ?? '',
-        direction: json['direction'] as String? ?? 'IN',
-        quantity: (json['quantity'] as num?)?.toInt() ?? 0,
-        userId: json['userId'] as String? ?? '',
-        userName: json['userName'] as String? ?? '',
-        role: json['role'] as String? ?? '',
-        timestamp: json['timestamp'] as String? ?? '',
-      );
+    id: json['id'] as String? ?? '',
+    businessId: json['businessId'] as String? ?? '',
+    itemId: json['itemId'] as String? ?? '',
+    direction: json['direction'] as String? ?? 'IN',
+    quantity: (json['quantity'] as num?)?.toInt() ?? 0,
+    userId: json['userId'] as String? ?? '',
+    userName: json['userName'] as String? ?? '',
+    role: json['role'] as String? ?? '',
+    timestamp: json['timestamp'] as String? ?? '',
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'businessId': businessId,
-        'itemId': itemId,
-        'direction': direction,
-        'quantity': quantity,
-        'userId': userId,
-        'userName': userName,
-        'role': role,
-        'timestamp': timestamp,
-      };
+    'id': id,
+    'businessId': businessId,
+    'itemId': itemId,
+    'direction': direction,
+    'quantity': quantity,
+    'userId': userId,
+    'userName': userName,
+    'role': role,
+    'timestamp': timestamp,
+  };
 }
 
 class SaleItem {
@@ -209,12 +293,15 @@ class SaleItem {
   final double? subtotal;
 
   factory SaleItem.fromJson(Map<String, dynamic> json) {
-    final unitCents = (json['unitPriceCents'] as num?)?.toInt() ??
+    final unitCents =
+        (json['unitPriceCents'] as num?)?.toInt() ??
         ((json['unitPriceSnapshot'] as num?) ?? 0).round() * 100;
-    final qty = (json['qty'] as num?)?.toInt() ??
+    final qty =
+        (json['qty'] as num?)?.toInt() ??
         (json['quantity'] as num?)?.toInt() ??
         1;
-    final subtotalCents = (json['subtotalCents'] as num?)?.toInt() ??
+    final subtotalCents =
+        (json['subtotalCents'] as num?)?.toInt() ??
         ((json['subtotal'] as num?) ?? 0).round() * 100;
     return SaleItem(
       itemId: json['itemId'] as String?,
@@ -228,14 +315,14 @@ class SaleItem {
   }
 
   Map<String, dynamic> toJson() => {
-        if (itemId != null) 'itemId': itemId,
-        'nameSnapshot': nameSnapshot,
-        'unitPriceCents': unitPriceCents,
-        'qty': qty,
-        'subtotalCents': subtotalCents,
-        if (unitPriceSnapshot != null) 'unitPriceSnapshot': unitPriceSnapshot,
-        if (subtotal != null) 'subtotal': subtotal,
-      };
+    if (itemId != null) 'itemId': itemId,
+    'nameSnapshot': nameSnapshot,
+    'unitPriceCents': unitPriceCents,
+    'qty': qty,
+    'subtotalCents': subtotalCents,
+    if (unitPriceSnapshot != null) 'unitPriceSnapshot': unitPriceSnapshot,
+    if (subtotal != null) 'subtotal': subtotal,
+  };
 }
 
 class Sale {
@@ -264,37 +351,40 @@ class Sale {
   final bool demo;
 
   factory Sale.fromJson(Map<String, dynamic> json) => Sale(
-        id: json['id'] as String? ?? '',
-        businessId: json['businessId'] as String? ?? '',
-        userId: json['userId'] as String? ?? '',
-        userName: json['userName'] as String? ?? '',
-        role: json['role'] as String? ?? '',
-        timestamp: json['timestamp'] as String? ??
-            json['date'] as String? ??
-            json['createdAt'] as String? ??
-            '',
-        items: (json['items'] as List<dynamic>?)
-                ?.map((e) => SaleItem.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            const [],
-        totalCents: (json['totalCents'] as num?)?.toInt() ??
-            (((json['total'] as num?) ?? 0) * 100).round(),
-        total: (json['total'] as num?)?.toDouble() ?? 0,
-        demo: json['demo'] == true,
-      );
+    id: json['id'] as String? ?? '',
+    businessId: json['businessId'] as String? ?? '',
+    userId: json['userId'] as String? ?? '',
+    userName: json['userName'] as String? ?? '',
+    role: json['role'] as String? ?? '',
+    timestamp:
+        json['timestamp'] as String? ??
+        json['date'] as String? ??
+        json['createdAt'] as String? ??
+        '',
+    items:
+        (json['items'] as List<dynamic>?)
+            ?.map((e) => SaleItem.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        const [],
+    totalCents:
+        (json['totalCents'] as num?)?.toInt() ??
+        (((json['total'] as num?) ?? 0) * 100).round(),
+    total: (json['total'] as num?)?.toDouble() ?? 0,
+    demo: json['demo'] == true,
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'businessId': businessId,
-        'userId': userId,
-        'userName': userName,
-        'role': role,
-        'timestamp': timestamp,
-        'items': items.map((e) => e.toJson()).toList(),
-        'totalCents': totalCents,
-        'total': total,
-        if (demo) 'demo': true,
-      };
+    'id': id,
+    'businessId': businessId,
+    'userId': userId,
+    'userName': userName,
+    'role': role,
+    'timestamp': timestamp,
+    'items': items.map((e) => e.toJson()).toList(),
+    'totalCents': totalCents,
+    'total': total,
+    if (demo) 'demo': true,
+  };
 }
 
 class HistoryEntry {
@@ -334,30 +424,30 @@ class HistoryEntry {
   String get actor => userName.isNotEmpty ? userName : 'Admin';
 
   factory HistoryEntry.fromJson(Map<String, dynamic> json) => HistoryEntry(
-        id: json['id'] as String? ?? '',
-        businessId: json['businessId'] as String? ?? '',
-        userId: json['userId'] as String? ?? '',
-        userName: json['userName'] as String? ?? json['actor'] as String? ?? '',
-        role: json['role'] as String? ?? '',
-        action: json['action'] as String? ?? '',
-        details: json['details'] as String? ?? '',
-        timestamp: json['timestamp'] as String? ?? json['date'] as String? ?? '',
-        type: json['type'] as String?,
-        name: json['name'] as String?,
-      );
+    id: json['id'] as String? ?? '',
+    businessId: json['businessId'] as String? ?? '',
+    userId: json['userId'] as String? ?? '',
+    userName: json['userName'] as String? ?? json['actor'] as String? ?? '',
+    role: json['role'] as String? ?? '',
+    action: json['action'] as String? ?? '',
+    details: json['details'] as String? ?? '',
+    timestamp: json['timestamp'] as String? ?? json['date'] as String? ?? '',
+    type: json['type'] as String?,
+    name: json['name'] as String?,
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'businessId': businessId,
-        'userId': userId,
-        'userName': userName,
-        'role': role,
-        'action': action,
-        'details': details,
-        'timestamp': timestamp,
-        if (type != null) 'type': type,
-        if (name != null) 'name': name,
-      };
+    'id': id,
+    'businessId': businessId,
+    'userId': userId,
+    'userName': userName,
+    'role': role,
+    'action': action,
+    'details': details,
+    'timestamp': timestamp,
+    if (type != null) 'type': type,
+    if (name != null) 'name': name,
+  };
 }
 
 class StockRequest {
@@ -371,6 +461,7 @@ class StockRequest {
     required this.product,
     this.quantity = 1,
     this.status = 'pending',
+    this.resolvedAt,
     required this.date,
   });
 
@@ -383,33 +474,36 @@ class StockRequest {
   final String product;
   final int quantity;
   String status;
+  String? resolvedAt;
   final String date;
 
   factory StockRequest.fromJson(Map<String, dynamic> json) => StockRequest(
-        id: json['id'] as String? ?? '',
-        businessId: json['businessId'] as String? ?? '',
-        userId: json['userId'] as String? ?? '',
-        userName: json['userName'] as String? ?? '',
-        name: json['name'] as String? ?? json['userName'] as String? ?? '',
-        type: json['type'] as String? ?? '',
-        product: json['product'] as String? ?? json['details'] as String? ?? '',
-        quantity: (json['quantity'] as num?)?.toInt() ?? 1,
-        status: json['status'] as String? ?? 'pending',
-        date: json['date'] as String? ?? json['timestamp'] as String? ?? '',
-      );
+    id: json['id'] as String? ?? '',
+    businessId: json['businessId'] as String? ?? '',
+    userId: json['userId'] as String? ?? '',
+    userName: json['userName'] as String? ?? '',
+    name: json['name'] as String? ?? json['userName'] as String? ?? '',
+    type: json['type'] as String? ?? '',
+    product: json['product'] as String? ?? json['details'] as String? ?? '',
+    quantity: (json['quantity'] as num?)?.toInt() ?? 1,
+    status: json['status'] as String? ?? 'pending',
+    resolvedAt: json['resolvedAt'] as String?,
+    date: json['date'] as String? ?? json['timestamp'] as String? ?? '',
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'businessId': businessId,
-        'userId': userId,
-        'userName': userName,
-        'name': name,
-        'type': type,
-        'product': product,
-        'quantity': quantity,
-        'status': status,
-        'date': date,
-      };
+    'id': id,
+    'businessId': businessId,
+    'userId': userId,
+    'userName': userName,
+    'name': name,
+    'type': type,
+    'product': product,
+    'quantity': quantity,
+    'status': status,
+    if (resolvedAt != null) 'resolvedAt': resolvedAt,
+    'date': date,
+  };
 }
 
 class Business {
@@ -425,13 +519,13 @@ class Business {
     List<HistoryEntry>? history,
     List<StockRequest>? requests,
     BusinessPreferences? preferences,
-  })  : categories = categories ?? <Category>[],
-        items = items ?? <Product>[],
-        sales = sales ?? <Sale>[],
-        stockMovements = stockMovements ?? <StockMovement>[],
-        history = history ?? <HistoryEntry>[],
-        requests = requests ?? <StockRequest>[],
-        preferences = preferences ?? const BusinessPreferences();
+  }) : categories = categories ?? <Category>[],
+       items = items ?? <Product>[],
+       sales = sales ?? <Sale>[],
+       stockMovements = stockMovements ?? <StockMovement>[],
+       history = history ?? <HistoryEntry>[],
+       requests = requests ?? <StockRequest>[],
+       preferences = preferences ?? const BusinessPreferences();
 
   final String id;
   String name;
@@ -446,52 +540,58 @@ class Business {
   BusinessPreferences preferences;
 
   factory Business.fromJson(Map<String, dynamic> json) => Business(
-        id: json['id'] as String? ?? '',
-        name: json['name'] as String? ?? '',
-        createdAt: json['createdAt'] as String? ?? '',
-        accent: json['accent'] as String? ?? '',
-        categories: (json['categories'] as List<dynamic>?)
-                ?.map((e) => Category.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            <Category>[],
-        items: (json['items'] as List<dynamic>?)
-                ?.map((e) => Product.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            <Product>[],
-        sales: (json['sales'] as List<dynamic>?)
-                ?.map((e) => Sale.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            <Sale>[],
-        stockMovements: (json['stockMovements'] as List<dynamic>?)
-                ?.map((e) => StockMovement.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            <StockMovement>[],
-        history: (json['history'] as List<dynamic>?)
-                ?.map((e) => HistoryEntry.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            <HistoryEntry>[],
-        requests: (json['requests'] as List<dynamic>?)
-                ?.map((e) => StockRequest.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            <StockRequest>[],
-        preferences: BusinessPreferences.fromJson(
-          (json['preferences'] as Map<String, dynamic>?) ?? const {},
-        ),
-      );
+    id: json['id'] as String? ?? '',
+    name: json['name'] as String? ?? '',
+    createdAt: json['createdAt'] as String? ?? '',
+    accent: json['accent'] as String? ?? '',
+    categories:
+        (json['categories'] as List<dynamic>?)
+            ?.map((e) => Category.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        <Category>[],
+    items:
+        (json['items'] as List<dynamic>?)
+            ?.map((e) => Product.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        <Product>[],
+    sales:
+        (json['sales'] as List<dynamic>?)
+            ?.map((e) => Sale.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        <Sale>[],
+    stockMovements:
+        (json['stockMovements'] as List<dynamic>?)
+            ?.map((e) => StockMovement.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        <StockMovement>[],
+    history:
+        (json['history'] as List<dynamic>?)
+            ?.map((e) => HistoryEntry.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        <HistoryEntry>[],
+    requests:
+        (json['requests'] as List<dynamic>?)
+            ?.map((e) => StockRequest.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        <StockRequest>[],
+    preferences: BusinessPreferences.fromJson(
+      (json['preferences'] as Map<String, dynamic>?) ?? const {},
+    ),
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'createdAt': createdAt,
-        'accent': accent,
-        'categories': categories.map((e) => e.toJson()).toList(),
-        'items': items.map((e) => e.toJson()).toList(),
-        'sales': sales.map((e) => e.toJson()).toList(),
-        'stockMovements': stockMovements.map((e) => e.toJson()).toList(),
-        'history': history.map((e) => e.toJson()).toList(),
-        'requests': requests.map((e) => e.toJson()).toList(),
-        'preferences': preferences.toJson(),
-      };
+    'id': id,
+    'name': name,
+    'createdAt': createdAt,
+    'accent': accent,
+    'categories': categories.map((e) => e.toJson()).toList(),
+    'items': items.map((e) => e.toJson()).toList(),
+    'sales': sales.map((e) => e.toJson()).toList(),
+    'stockMovements': stockMovements.map((e) => e.toJson()).toList(),
+    'history': history.map((e) => e.toJson()).toList(),
+    'requests': requests.map((e) => e.toJson()).toList(),
+    'preferences': preferences.toJson(),
+  };
 }
 
 class User {
@@ -518,50 +618,50 @@ class User {
   bool get isAdmin => role == 'Admin';
 
   factory User.fromJson(Map<String, dynamic> json) => User(
-        id: json['id'] as String? ?? '',
-        username: json['username'] as String? ?? '',
-        name: json['name'] as String? ?? '',
-        email: json['email'] as String? ?? '',
-        password: json['password'] as String? ?? '',
-        role: json['role'] as String? ?? 'Staff',
-        active: json['active'] != false,
-        businessIds: (json['businessIds'] as List<dynamic>?)
-                ?.map((e) => e.toString())
-                .toList() ??
-            <String>[],
-      );
+    id: json['id'] as String? ?? '',
+    username: json['username'] as String? ?? '',
+    name: json['name'] as String? ?? '',
+    email: json['email'] as String? ?? '',
+    password: json['password'] as String? ?? '',
+    role: json['role'] as String? ?? 'Staff',
+    active: json['active'] != false,
+    businessIds:
+        (json['businessIds'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .toList() ??
+        <String>[],
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'username': username,
-        'name': name,
-        'email': email,
-        'password': password,
-        'role': role,
-        'active': active,
-        'businessIds': businessIds,
-      };
+    'id': id,
+    'username': username,
+    'name': name,
+    'email': email,
+    'password': password,
+    'role': role,
+    'active': active,
+    'businessIds': businessIds,
+  };
 }
 
 class Profile {
-  const Profile({
-    this.name = 'Admin Name',
-    this.email = '',
-    this.photo = '',
-  });
+  const Profile({this.name = 'Admin Name', this.email = '', this.photo = ''});
 
   final String name;
   final String email;
   final String photo;
 
   factory Profile.fromJson(Map<String, dynamic> json) => Profile(
-        name: json['name'] as String? ?? 'Admin Name',
-        email: json['email'] as String? ?? '',
-        photo: json['photo'] as String? ?? '',
-      );
+    name: json['name'] as String? ?? 'Admin Name',
+    email: json['email'] as String? ?? '',
+    photo: json['photo'] as String? ?? '',
+  );
 
-  Map<String, dynamic> toJson() =>
-      {'name': name, 'email': email, 'photo': photo};
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'email': email,
+    'photo': photo,
+  };
 }
 
 class Session {
@@ -571,12 +671,11 @@ class Session {
   final String createdAt;
 
   factory Session.fromJson(Map<String, dynamic> json) => Session(
-        userId: json['userId'] as String? ?? '',
-        createdAt: json['createdAt'] as String? ?? '',
-      );
+    userId: json['userId'] as String? ?? '',
+    createdAt: json['createdAt'] as String? ?? '',
+  );
 
-  Map<String, dynamic> toJson() =>
-      {'userId': userId, 'createdAt': createdAt};
+  Map<String, dynamic> toJson() => {'userId': userId, 'createdAt': createdAt};
 }
 
 /// Root persisted document, `version` matches the web app's schema version.
@@ -586,9 +685,9 @@ class AppData {
     Map<String, Business>? businesses,
     List<User>? users,
     Profile? profile,
-  })  : businesses = businesses ?? <String, Business>{},
-        users = users ?? <User>[],
-        profile = profile ?? const Profile();
+  }) : businesses = businesses ?? <String, Business>{},
+       users = users ?? <User>[],
+       profile = profile ?? const Profile();
 
   final int version;
   Map<String, Business> businesses;
@@ -596,23 +695,25 @@ class AppData {
   Profile profile;
 
   factory AppData.fromJson(Map<String, dynamic> json) => AppData(
-        version: (json['version'] as num?)?.toInt() ?? 2,
-        businesses: ((json['businesses'] as Map<String, dynamic>?) ?? const {})
-            .map((key, value) => MapEntry(
-                key, Business.fromJson(value as Map<String, dynamic>))),
-        users: (json['users'] as List<dynamic>?)
-                ?.map((e) => User.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            <User>[],
-        profile: Profile.fromJson(
-          (json['profile'] as Map<String, dynamic>?) ?? const {},
-        ),
-      );
+    version: (json['version'] as num?)?.toInt() ?? 2,
+    businesses: ((json['businesses'] as Map<String, dynamic>?) ?? const {}).map(
+      (key, value) =>
+          MapEntry(key, Business.fromJson(value as Map<String, dynamic>)),
+    ),
+    users:
+        (json['users'] as List<dynamic>?)
+            ?.map((e) => User.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        <User>[],
+    profile: Profile.fromJson(
+      (json['profile'] as Map<String, dynamic>?) ?? const {},
+    ),
+  );
 
   Map<String, dynamic> toJson() => {
-        'version': version,
-        'businesses': businesses.map((key, value) => MapEntry(key, value.toJson())),
-        'users': users.map((e) => e.toJson()).toList(),
-        'profile': profile.toJson(),
-      };
+    'version': version,
+    'businesses': businesses.map((key, value) => MapEntry(key, value.toJson())),
+    'users': users.map((e) => e.toJson()).toList(),
+    'profile': profile.toJson(),
+  };
 }

@@ -81,7 +81,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ColoredBox(
                 color: const Color(0xFFf4ddc5),
                 child: Image.asset(
-                  'assets/cafe-inventory-illustration.jpeg',
+                  'assets/formalpic.jpg',
                   fit: BoxFit.cover,
                   alignment: wide ? const Alignment(0, -0.06) : Alignment.center,
                   errorBuilder: (_, __, ___) => const ColoredBox(

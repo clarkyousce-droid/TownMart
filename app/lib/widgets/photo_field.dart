@@ -1,5 +1,9 @@
+import 'dart:convert';
+import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import 'common.dart';
 import 'photo/pick_io.dart'
@@ -18,7 +22,7 @@ Future<String?> choosePhoto(BuildContext context) async {
     showAppToast(context, result.problem!);
     return null;
   }
-  if (result.dataUrl != null) return result.dataUrl;
+  if (result.dataUrl != null) return _adjustPhoto(context, result.dataUrl!);
   if (kIsWeb) return null;
 
   final controller = TextEditingController();
@@ -49,7 +53,98 @@ Future<String?> choosePhoto(BuildContext context) async {
   );
   controller.dispose();
   if (url == null || url.isEmpty) return null;
-  return url;
+  return _adjustPhoto(context, url);
+}
+
+Future<String?> _adjustPhoto(BuildContext context, String source) async {
+  final provider = photoProvider(source);
+  if (provider == null) return source;
+  final boundaryKey = GlobalKey();
+  final transform = TransformationController();
+  var zoom = 1.0;
+  final adjusted = await showDialog<String>(
+    context: context,
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (context, setState) => AlertDialog(
+        title: const Text('Fit your picture'),
+        content: SizedBox(
+          width: 300,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Drag to reposition. Pinch or use the slider to zoom.'),
+              const SizedBox(height: 14),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: RepaintBoundary(
+                  key: boundaryKey,
+                  child: SizedBox(
+                    width: 270,
+                    height: 270,
+                    child: InteractiveViewer(
+                      constrained: false,
+                      transformationController: transform,
+                      minScale: 1,
+                      maxScale: 3,
+                      boundaryMargin: EdgeInsets.zero,
+                      child: Image(
+                        image: provider,
+                        width: 320,
+                        height: 320,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  const Text('Zoom'),
+                  Expanded(
+                    child: Slider(
+                      min: 1,
+                      max: 3,
+                      value: zoom,
+                      onChanged: (value) {
+                        setState(() => zoom = value);
+                        transform.value = Matrix4.identity()..scale(value);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              try {
+                final boundary = boundaryKey.currentContext!.findRenderObject()
+                    as RenderRepaintBoundary;
+                final image = await boundary.toImage(pixelRatio: 2);
+                final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+                image.dispose();
+                if (bytes == null) throw StateError('Could not export the crop.');
+                Navigator.of(dialogContext).pop(
+                  'data:image/png;base64,${base64Encode(bytes.buffer.asUint8List())}',
+                );
+              } catch (_) {
+                Navigator.of(dialogContext).pop(source);
+              }
+            },
+            child: const Text('Use picture'),
+          ),
+        ],
+      ),
+    ),
+  );
+  transform.dispose();
+  return adjusted;
 }
 
 /// Dashed photo drop-zone used by the product, staff product, and request

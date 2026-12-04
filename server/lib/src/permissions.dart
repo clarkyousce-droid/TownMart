@@ -8,6 +8,7 @@ const Map<String, List<String>> permissions = {
   'Staff': [
     'dashboard.view',
     'product.add',
+    'product.publish',
     'checkout.create',
     'stock.add',
     'request.create',
@@ -15,6 +16,7 @@ const Map<String, List<String>> permissions = {
   'Manager': [
     'dashboard.view',
     'product.add',
+    'product.publish',
     'checkout.create',
     'stock.add',
     'request.create',

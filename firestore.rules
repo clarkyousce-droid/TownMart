@@ -1,0 +1,88 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function accountPath(uid) { return /databases/$(database)/documents/accounts/$(uid); }
+    function hasAccount() { return signedIn() && exists(accountPath(request.auth.uid)); }
+    function role() { return hasAccount() ? get(accountPath(request.auth.uid)).data.role : ''; }
+    function isTeamAdmin() { return role() == 'Admin'; }
+    function isOwner() { return role() == 'Owner'; }
+    function isMember(businessId) {
+      return hasAccount() && businessId in get(accountPath(request.auth.uid)).data.businessIds;
+    }
+    function canWork(businessId) {
+      return isTeamAdmin() || isMember(businessId);
+    }
+    function businessPath(businessId) {
+      return /databases/$(database)/documents/businesses/$(businessId);
+    }
+    function ownsBusiness(businessId) {
+      return signedIn() && exists(businessPath(businessId)) &&
+        get(businessPath(businessId)).data.ownerUid == request.auth.uid;
+    }
+
+    match /accounts/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isTeamAdmin());
+      allow list: if isTeamAdmin() || (
+        isOwner() && (
+          (resource.data.ownerUids is list && request.auth.uid in resource.data.ownerUids) ||
+          (resource.data.businessIds is list && resource.data.businessIds.hasAny(get(accountPath(request.auth.uid)).data.businessIds))
+        )
+      ) || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if request.resource.data.uid == uid && (
+        (isTeamAdmin() && request.resource.data.role in ['Admin', 'Owner', 'Manager', 'Staff']) ||
+        (isOwner() && request.resource.data.role in ['Manager', 'Staff'] &&
+          request.resource.data.businessIds is list &&
+          request.resource.data.businessIds.size() > 0 &&
+          request.resource.data.businessIds.hasOnly(get(accountPath(request.auth.uid)).data.businessIds) &&
+          request.resource.data.ownerUids is list && request.auth.uid in request.resource.data.ownerUids)
+      );
+      allow update: if isTeamAdmin() || (
+        isOwner() && resource.data.role in ['Manager', 'Staff'] &&
+        resource.data.businessIds is list && resource.data.businessIds.size() > 0 &&
+        resource.data.businessIds.hasOnly(get(accountPath(request.auth.uid)).data.businessIds) &&
+        request.resource.data.role == resource.data.role &&
+        request.resource.data.businessIds == resource.data.businessIds &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'updatedAt'])
+      ) || (
+        signedIn() && request.auth.uid == uid &&
+        resource.data.role == 'Owner' &&
+        request.resource.data.role == resource.data.role &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['businessIds', 'name', 'photo', 'lastActiveAt', 'updatedAt']) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastActiveAt']) || request.resource.data.lastActiveAt == request.time) &&
+        request.resource.data.businessIds is list &&
+        (request.resource.data.businessIds == resource.data.businessIds || (
+          request.resource.data.businessIds.size() == resource.data.businessIds.size() + 1 &&
+          request.resource.data.businessIds.hasAll(resource.data.businessIds) &&
+          get(businessPath(request.resource.data.businessIds[request.resource.data.businessIds.size() - 1])).data.ownerUid == uid
+        ))
+      ) || (
+        signedIn() && request.auth.uid == uid &&
+        request.resource.data.role == resource.data.role &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastActiveAt', 'updatedAt']) &&
+        request.resource.data.lastActiveAt == request.time
+      );
+      allow delete: if isTeamAdmin();
+    }
+
+    match /businesses/{businessId} {
+      allow get, list: if canWork(businessId);
+      allow create: if isTeamAdmin() || (
+        signedIn() && isOwner() &&
+        request.resource.data.ownerUid == request.auth.uid
+      );
+      allow update: if isTeamAdmin() || (
+        ownsBusiness(businessId) &&
+        request.resource.data.ownerUid == resource.data.ownerUid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'accent', 'updatedAt', 'createdAt', 'id'])
+      );
+      allow delete: if isTeamAdmin();
+
+      match /{collectionName}/{documentId} {
+        allow read: if canWork(businessId);
+        allow create, update, delete: if canWork(businessId) &&
+          role() in ['Admin', 'Owner', 'Manager', 'Staff'];
+      }
+    }
+  }
+}

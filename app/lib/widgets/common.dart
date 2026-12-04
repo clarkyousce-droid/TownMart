@@ -58,6 +58,42 @@ void showAppToast(BuildContext context, String message) {
   );
 }
 
+class ExpiryDateField extends StatelessWidget {
+  const ExpiryDateField({super.key, required this.value, required this.onChanged, this.label = 'Expiry date'});
+
+  final DateTime? value;
+  final ValueChanged<DateTime> onChanged;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () async {
+          final today = DateTime.now();
+          final picked = await showDatePicker(
+            context: context,
+            initialDate: value ?? today,
+            firstDate: DateTime(today.year, today.month, today.day),
+            lastDate: DateTime(today.year + 20),
+            helpText: 'Choose the product expiry date',
+          );
+          if (picked != null) onChanged(picked);
+        },
+        child: InputDecorator(
+          decoration: InputDecoration(
+            labelText: label,
+            suffixIcon: const Icon(Icons.calendar_today_outlined, size: 18),
+          ),
+          child: Text(
+            value == null
+                ? 'Choose date'
+                : '${value!.year.toString().padLeft(4, '0')}-${value!.month.toString().padLeft(2, '0')}-${value!.day.toString().padLeft(2, '0')}',
+            style: TextStyle(fontSize: 12, color: value == null ? AppColors.muted : AppColors.ink),
+          ),
+        ),
+      );
+}
+
 // ------------------------------------------------------------------- brand
 
 /// Circular "TM" seal used in headers and the splash screen.
@@ -137,6 +173,35 @@ class Brand extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Small team credit used at the bottom of app shells and control panels.
+class SleepyDevsCopyright extends StatelessWidget {
+  const SleepyDevsCopyright({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            ClipOval(
+              child: Image.asset(
+                'assets/sleepydevs-coding-cat-logo.png',
+                width: 24,
+                height: 24,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox(width: 24, height: 24),
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Text(
+              '© 2026 SleepyDevs',
+              style: TextStyle(fontSize: 9, color: AppColors.muted),
+            ),
+          ],
+        ),
+      );
 }
 
 // ------------------------------------------------------------------ buttons

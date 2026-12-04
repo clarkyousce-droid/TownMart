@@ -26,7 +26,7 @@ class _RequestsScreenState extends State<RequestsPanel> {
 
   Future<void> _resolve(String requestId, String label) async {
     final controller = AppScope.of(context);
-    final status = label.toLowerCase();
+    final status = label.toLowerCase() == 'approve' ? 'approved' : 'denied';
     final error = await controller.run(
       () => controller.repo.resolveRequest(requestId, status),
     );
@@ -216,20 +216,23 @@ class _RequestsScreenState extends State<RequestsPanel> {
             style: const TextStyle(fontSize: 12, color: Color(0xFF5b4b3f)),
           ),
           const SizedBox(height: 11),
-          Wrap(
-            spacing: 10,
-            children: [
-              AppButton(
-                label: 'Approve',
-                onPressed: () => _resolve(request.id, 'Approve'),
-              ),
-              AppButton(
-                label: 'Deny',
-                variant: AppButtonVariant.cancel,
-                onPressed: () => _resolve(request.id, 'Deny'),
-              ),
-            ],
-          ),
+          if (request.status == 'pending')
+            Wrap(
+              spacing: 10,
+              children: [
+                AppButton(
+                  label: 'Approve',
+                  onPressed: () => _resolve(request.id, 'Approve'),
+                ),
+                AppButton(
+                  label: 'Deny',
+                  variant: AppButtonVariant.cancel,
+                  onPressed: () => _resolve(request.id, 'Deny'),
+                ),
+              ],
+            )
+          else
+            Text('Request ${request.status}', style: const TextStyle(fontSize: 11, color: AppColors.muted)),
         ],
       ),
     );

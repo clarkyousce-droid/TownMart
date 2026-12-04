@@ -125,6 +125,7 @@ class _StaffShellState extends State<StaffShell> {
                           },
                         ),
                       ),
+                      const SleepyDevsCopyright(),
                     ],
                   ),
                 ),

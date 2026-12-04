@@ -102,6 +102,7 @@ class _ShellState extends State<Shell> {
                             child: tabs[index].builder(context),
                           ),
                         ),
+                        const SleepyDevsCopyright(),
                       ],
                     ),
                   ),

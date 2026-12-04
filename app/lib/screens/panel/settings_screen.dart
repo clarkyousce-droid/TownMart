@@ -44,11 +44,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
     final controller = AppScope.of(context);
     final error = await controller.run(
       () => controller.repo.saveProfile(
-        Profile(
-          name: name,
-          email: _emailController.text.trim(),
-          photo: _photo,
-        ),
+        Profile(name: name, email: _emailController.text.trim(), photo: _photo),
       ),
     );
     if (!mounted) return;
@@ -95,41 +91,6 @@ class _SettingsPanelState extends State<SettingsPanel> {
     showAppToast(context, error ?? 'Business renamed.');
   }
 
-  Future<void> _resetDemoData() async {
-    final proceed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Reset demo data?'),
-        content: const Text(
-          'Reset demo data? This removes businesses, items, sales, accounts, '
-          'and history saved in this browser.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text(
-              'Reset demo data',
-              style: TextStyle(color: Color(0xFFd72f2f)),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (proceed != true || !mounted) return;
-    final controller = AppScope.of(context);
-    final error = await controller.run(controller.repo.resetDemoData);
-    if (!mounted) return;
-    if (error != null) {
-      showAppToast(context, error);
-      return;
-    }
-    showAppToast(context, 'Demo data reset.');
-  }
-
   // ---------------------------------------------------------------- build
 
   @override
@@ -141,8 +102,10 @@ class _SettingsPanelState extends State<SettingsPanel> {
     if (!_seeded) {
       _seeded = true;
       final profile = controller.profile;
-      _nameController.text = profile.name;
-      _emailController.text = profile.email;
+      _nameController.text = profile.name == 'Admin Name'
+          ? (controller.currentUser?.name ?? profile.name)
+          : profile.name;
+      _emailController.text = controller.currentUser?.email ?? profile.email;
       _photo = profile.photo;
     }
 
@@ -157,7 +120,6 @@ class _SettingsPanelState extends State<SettingsPanel> {
         const SizedBox(height: 16),
         _businessesCard(controller),
         const SizedBox(height: 16),
-        _demoDataCard(controller),
       ],
     );
   }
@@ -260,8 +222,12 @@ class _SettingsPanelState extends State<SettingsPanel> {
                   TextField(
                     controller: _emailController,
                     maxLength: 120,
+                    readOnly: true,
                     keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(counterText: ''),
+                    decoration: const InputDecoration(
+                      counterText: '',
+                      helperText: 'Account email is managed by sign-in.',
+                    ),
                   ),
                 ],
               );
@@ -269,11 +235,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
               if (constraints.maxWidth < 520) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    picture,
-                    const SizedBox(height: 20),
-                    fields,
-                  ],
+                  children: [picture, const SizedBox(height: 20), fields],
                 );
               }
               return Row(
@@ -297,7 +259,10 @@ class _SettingsPanelState extends State<SettingsPanel> {
                 Expanded(
                   child: Text(
                     _profileMessage ?? '',
-                    style: const TextStyle(fontSize: 11, color: Color(0xFF64834d)),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF64834d),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -367,7 +332,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
         children: [
           _cardHeading(
             'Preferences',
-            'Choose how this demo panel should look and feel.',
+            'Customize your workspace.',
           ),
           _preferenceRow(
             title: 'Compact inventory cards',
@@ -403,11 +368,12 @@ class _SettingsPanelState extends State<SettingsPanel> {
                 style: const TextStyle(fontSize: 12),
                 decoration: const InputDecoration(
                   isDense: true,
-                  contentPadding:
-                      EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 8,
+                  ),
                 ),
-                onFieldSubmitted: (value) =>
-                    _commitThreshold(value, prefs),
+                onFieldSubmitted: (value) => _commitThreshold(value, prefs),
                 onChanged: (value) {
                   if (value.isEmpty) return;
                   final parsed = int.tryParse(value.trim());
@@ -517,6 +483,8 @@ class _SettingsPanelState extends State<SettingsPanel> {
   }
 
   Widget _businessRow(Business business) {
+    final controller = AppScope.of(context);
+    final isDefault = business.id == controller.activeBusinessId;
     return Container(
       constraints: const BoxConstraints(minHeight: 56),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -551,7 +519,24 @@ class _SettingsPanelState extends State<SettingsPanel> {
           ),
           const SizedBox(width: 12),
           AppButton(
-            label: 'Rename',
+            label: isDefault ? 'Default store' : 'Set as default',
+            height: 34,
+            fontSize: 10,
+            onPressed: isDefault
+                ? null
+                : () async {
+                    final error = await controller.switchBusiness(business.id);
+                    if (mounted) {
+                      showAppToast(
+                        context,
+                        error ?? 'Default store updated.',
+                      );
+                    }
+                  },
+          ),
+          const SizedBox(width: 6),
+          AppButton(
+            label: 'Edit',
             height: 34,
             fontSize: 10,
             onPressed: () => _renameBusiness(business),
@@ -561,45 +546,17 @@ class _SettingsPanelState extends State<SettingsPanel> {
     );
   }
 
-  // -------------------------------------------------------------- demo data
-
-  Widget _demoDataCard(AppControllerRef controller) {
-    return _card(
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _cardHeading(
-            'Demo data',
-            'Restore seeded sample businesses and sales.',
-            trailing: AppButton(
-              label: 'Reset demo data',
-              variant: AppButtonVariant.remove,
-              height: 34,
-              fontSize: 10,
-              onPressed: _resetDemoData,
-            ),
-          ),
-          const Text(
-            'Prototype: data is saved in this browser only. Real security '
-            'requires a backend.',
-            style: TextStyle(fontSize: 10, color: Color(0xFF756d63)),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _fieldLabel(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Text(
-          text,
-          style: const TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFF43382f),
-          ),
-        ),
-      );
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Text(
+      text,
+      style: const TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+        color: Color(0xFF43382f),
+      ),
+    ),
+  );
 }
 
 /// Alias so the private helpers above can name the controller type without
@@ -642,9 +599,7 @@ class _BusinessDialogState extends State<BusinessDialog> {
     if (_saving) return;
     final name = _nameController.text.trim();
     if (name.length < 2 || name.length > 40) {
-      setState(
-        () => _message = 'Business names must be 2 to 40 characters.',
-      );
+      setState(() => _message = 'Business names must be 2 to 40 characters.');
       return;
     }
     setState(() => _saving = true);
@@ -697,10 +652,7 @@ class _BusinessDialogState extends State<BusinessDialog> {
                       onPressed: () => Navigator.of(context).pop(),
                       icon: const Text(
                         '×',
-                        style: TextStyle(
-                          fontSize: 22,
-                          color: AppColors.muted,
-                        ),
+                        style: TextStyle(fontSize: 22, color: AppColors.muted),
                       ),
                     ),
                   ],
@@ -828,9 +780,7 @@ class _RenameBusinessDialogState extends State<RenameBusinessDialog> {
     if (_saving) return;
     final next = _controller.text.trim();
     if (next.length < 2 || next.length > 40) {
-      setState(
-        () => _message = 'Business names must be 2 to 40 characters.',
-      );
+      setState(() => _message = 'Business names must be 2 to 40 characters.');
       return;
     }
     setState(() => _saving = true);

@@ -4,11 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#d7d8ce" />
-    <title>Town Mart | Admin Panel</title>
+    <title>Town Mart | Owner Panel</title>
     <link rel="stylesheet" href="styles.css" />
-    <script src="mock-data.js" defer></script>
-    <script type="module" src="firebase.js?v=6"></script>>
-    <script src="app.js" defer></script>
+    <script src="js/mock-data.js" defer></script>
+    <script type="module" src="js/firebase.js?v=8"></script>
+    <script src="js/app.js" defer></script>
   </head>
   <body class="panel-body" data-page="panel">
     <div class="admin-shell">
@@ -17,18 +17,18 @@
           <div class="admin-avatar" id="panelSidebarAvatar">A</div>
           <div>
             <strong id="panelSidebarName">Admin Name</strong
-            ><small>Administrator</small>
+            ><small>Town Mart team</small>
           </div>
         </div>
-        <p class="sidebar-label">CONTROL PANEL</p>
-        <nav class="admin-nav" aria-label="Admin panel sections">
+        <p class="sidebar-label">OWNER PANEL</p>
+        <nav class="admin-nav" aria-label="Town Mart account and business settings">
           <button
             class="admin-nav-button active"
             id="panelAccountsNavButton"
             type="button"
             data-panel-target="accountsView"
           >
-            <span>♙</span>Accounts
+            <span>♙</span>Staff accounts
           </button>
           <button
             class="admin-nav-button"
@@ -36,7 +36,7 @@
             type="button"
             data-panel-target="requestsView"
           >
-            <span>◉</span>Requests
+            <span>◉</span>Requests <span class="request-pending-badge" id="pendingRequestBadge" hidden>0</span>
           </button>
           <button
             class="admin-nav-button"
@@ -64,28 +64,30 @@
       </aside>
       <main class="admin-main">
         <header class="admin-topbar">
+          <nav class="main-nav" aria-label="Main navigation">
+            <a class="nav-pill" href="dashboard.html">Inventory</a>
+          <a class="nav-pill active" href="admin-panel.html">Owner Panel</a>
+          <a class="nav-pill" id="teamPanelLink" href="owner.html" hidden>Admin Panel</a>
+            <a class="nav-pill" href="checkout.html">Checkouts</a>
+            <a class="nav-pill" href="products.html">Product</a>
+            <a class="nav-pill" href="history.html">History</a>
+          </nav>
           <div class="admin-mobile-brand">
             <span class="brand-seal">TM</span> Town Mart
           </div>
-          <a
-            class="back-dashboard-button"
-            id="panelBackToDashboardLink"
-            href="dashboard.html"
-            >Back to Dashboard</a
-          >
         </header>
         <section class="admin-view active" id="accountsView" data-panel-view>
           <div class="admin-page-heading">
             <div>
-              <h1>Admin Panel</h1>
-              <p>Accounts</p>
+              <h1>Owner Panel</h1>
+              <p>Staff accounts</p>
             </div>
             <button
               class="button button-primary"
               id="createAccountButton"
               type="button"
             >
-              ＋ Create account
+              + Create account
             </button>
           </div>
           <label class="admin-search"
@@ -113,7 +115,7 @@
         <section class="admin-view" id="requestsView" data-panel-view hidden>
           <div class="admin-page-heading">
             <div>
-              <h1>Admin Panel</h1>
+              <h1>Owner Panel</h1>
               <p>Requests</p>
             </div>
           </div>
@@ -130,8 +132,7 @@
             <span aria-hidden="true">◉</span>
             <h2>No requests to review</h2>
             <p>
-              Staff stock requests will appear here when your backend is
-              connected.
+              Staff requests appear here in the order they were sent.
             </p>
           </div>
         </section>
@@ -307,7 +308,7 @@
         <section class="admin-view" id="settingsView" data-panel-view hidden>
           <div class="admin-page-heading">
             <div>
-              <h1>Admin Panel</h1>
+              <h1>Owner Panel</h1>
               <p>Settings</p>
             </div>
           </div>
@@ -318,7 +319,7 @@
             <div class="settings-card-heading">
               <div>
                 <h2 id="profileSettingsHeading">Profile settings</h2>
-                <p>Update the name and picture shown in the admin panel.</p>
+                <p>Update the name and picture shown in your workspace.</p>
               </div>
             </div>
             <form id="profileSettingsForm">
@@ -352,7 +353,10 @@
                       name="email"
                       type="email"
                       maxlength="120"
+                      readonly
+                      aria-describedby="profileEmailHelp"
                   /></label>
+                  <small id="profileEmailHelp">Account email is managed by sign-in.</small>
                 </div>
               </div>
               <div class="settings-footer">
@@ -378,7 +382,7 @@
             <div class="settings-card-heading">
               <div>
                 <h2 id="preferenceHeading">Preferences</h2>
-                <p>Choose how this demo panel should look and feel.</p>
+                <p>Customize your workspace.</p>
               </div>
             </div>
             <label class="preference-row"
@@ -388,6 +392,14 @@
                   >Use a tighter product grid on the inventory page.</small
                 ></span
               ><input id="compactCardsInput" type="checkbox" /></label
+            ><label class="preference-row"
+              ><span
+                ><strong>Appearance</strong
+                ><small>Choose light or dark mode for Town Mart.</small></span
+              ><select id="themeModeInput" aria-label="Appearance mode">
+                <option value="light">Light mode</option>
+                <option value="dark">Dark mode</option>
+              </select></label
             ><label class="preference-row"
               ><span
                 ><strong>Low stock reminder level</strong
@@ -403,6 +415,21 @@
                 value="5"
                 aria-label="Low stock reminder level"
             /></label>
+          </section>
+          <section class="settings-card" aria-labelledby="dataSettingsHeading">
+            <div class="settings-card-heading">
+              <div>
+                <h2 id="dataSettingsHeading">Business data</h2>
+                <p>Clear selected records for the active business. Reports use sales records.</p>
+              </div>
+            </div>
+            <div class="data-management-actions">
+              <button class="button button-soft" type="button" data-clear-business-data="products">Clear products</button>
+              <button class="button button-soft" type="button" data-clear-business-data="history">Clear history</button>
+              <button class="button button-soft" type="button" data-clear-business-data="reports">Clear report data</button>
+              <button class="button button-soft" type="button" data-clear-business-data="requests">Clear requests</button>
+              <button class="button button-danger" type="button" data-clear-business-data="all">Reset business data</button>
+            </div>
           </section>
           <section
             class="settings-card businesses-settings-card"
@@ -423,62 +450,182 @@
             </div>
             <div class="business-settings-list" id="businessSettingsList"></div>
           </section>
-          <section class="settings-card demo-data-card">
-            <div class="settings-card-heading">
-              <div>
-                <h2>Demo data</h2>
-                <p>Restore seeded sample businesses and sales.</p>
-              </div>
-              <button
-                class="button button-remove"
-                id="resetDemoDataButton"
-                type="button"
-              >
-                Reset demo data
-              </button>
-            </div>
-            <p class="prototype-note">
-              Prototype: data is saved in this browser only. Real security
-              requires a backend.
-            </p>
-          </section>
         </section>
       </main>
     </div>
-    <dialog class="app-dialog account-dialog" id="accountDialog" aria-labelledby="accountDialogHeading">
+    <dialog
+      class="app-dialog account-dialog"
+      id="accountDialog"
+      aria-labelledby="accountDialogHeading"
+    >
       <form class="dialog-form" id="accountForm">
         <div class="dialog-heading">
-          <div><p class="eyebrow">TEAM ACCESS</p><h2 id="accountDialogHeading">Create staff account</h2></div>
-          <button class="dialog-close" id="closeAccountDialogButton" type="button" aria-label="Close account form">×</button>
+          <div>
+            <p class="eyebrow">TEAM ACCESS</p>
+            <h2 id="accountDialogHeading">Create staff account</h2>
+          </div>
+          <button
+            class="dialog-close"
+            id="closeAccountDialogButton"
+            type="button"
+            aria-label="Close account form"
+          >
+            ×
+          </button>
         </div>
         <div class="form-fields">
-          <label class="form-field" for="accountNameInput">Full name<input id="accountNameInput" name="name" type="text" maxlength="60" autocomplete="name" required /></label>
-          <label class="form-field" for="accountUsernameInput">Username<input id="accountUsernameInput" name="username" type="text" minlength="3" maxlength="20" autocomplete="off" required /></label>
-          <label class="form-field" for="accountEmailInput">Email address<input id="accountEmailInput" name="email" type="email" maxlength="120" autocomplete="email" required /></label>
-          <label class="form-field" for="accountRoleSelect">Role<select id="accountRoleSelect" name="role"><option value="Staff">Staff</option><option value="Manager">Manager</option></select></label>
-          <label class="form-field" for="accountPasswordInput">Temporary password<input id="accountPasswordInput" name="password" type="password" minlength="8" autocomplete="new-password" required /></label>
-          <label class="form-field" for="accountConfirmPasswordInput">Confirm password<input id="accountConfirmPasswordInput" name="confirmPassword" type="password" minlength="8" autocomplete="new-password" required /></label>
-          <label class="password-toggle"><input id="accountShowPassword" type="checkbox" /> Show password</label>
-          <button class="button button-soft" id="generateAccountPassword" type="button">Generate password</button>
-          <fieldset class="business-assignment business-assignment-fieldset"><legend>Assign to businesses</legend><div id="accountBusinessOptions" class="business-check-options"></div></fieldset>
-          <p class="form-message" id="accountFormError" role="alert" aria-live="polite"></p>
+          <label class="form-field" for="accountNameInput"
+            >Full name<input
+              id="accountNameInput"
+              name="name"
+              type="text"
+              maxlength="60"
+              autocomplete="name"
+              required
+          /></label>
+          <label class="form-field" for="accountUsernameInput"
+            >Username<input
+              id="accountUsernameInput"
+              name="username"
+              type="text"
+              minlength="3"
+              maxlength="20"
+              autocomplete="off"
+              required
+          /></label>
+          <label class="form-field" for="accountEmailInput"
+            >Email address<input
+              id="accountEmailInput"
+              name="email"
+              type="email"
+              maxlength="120"
+              autocomplete="email"
+              required
+          /></label>
+          <label class="form-field" for="accountRoleSelect"
+            >Role<select id="accountRoleSelect" name="role">
+              <option value="Staff">Staff</option>
+              <option value="Manager">Manager</option>
+            </select></label
+          >
+          <label class="form-field" for="accountPasswordInput"
+            >Temporary password<input
+              id="accountPasswordInput"
+              name="password"
+              type="password"
+              minlength="8"
+              autocomplete="new-password"
+              required
+          /></label>
+          <label class="form-field" for="accountConfirmPasswordInput"
+            >Confirm password<input
+              id="accountConfirmPasswordInput"
+              name="confirmPassword"
+              type="password"
+              minlength="8"
+              autocomplete="new-password"
+              required
+          /></label>
+          <label class="password-toggle"
+            ><input id="accountShowPassword" type="checkbox" /> Show
+            password</label
+          >
+          <button
+            class="button button-soft"
+            id="generateAccountPassword"
+            type="button"
+          >
+            Generate password
+          </button>
+          <fieldset class="business-assignment business-assignment-fieldset">
+            <legend>Assign to businesses</legend>
+            <div
+              id="accountBusinessOptions"
+              class="business-check-options"
+            ></div>
+          </fieldset>
+          <p
+            class="form-message"
+            id="accountFormError"
+            role="alert"
+            aria-live="polite"
+          ></p>
         </div>
         <div class="dialog-actions">
-          <button class="button button-soft" id="cancelAccountButton" type="button">Cancel</button>
-          <button class="button button-primary" id="saveAccountButton" type="submit">Create account</button>
+          <button
+            class="button button-soft"
+            id="cancelAccountButton"
+            type="button"
+          >
+            Cancel
+          </button>
+          <button
+            class="button button-primary"
+            id="saveAccountButton"
+            type="submit"
+          >
+            Create account
+          </button>
         </div>
       </form>
     </dialog>
-    <dialog class="app-dialog account-dialog" id="businessDialog" aria-labelledby="businessDialogHeading">
+    <dialog
+      class="app-dialog account-dialog"
+      id="businessDialog"
+      aria-labelledby="businessDialogHeading"
+    >
       <form class="dialog-form" id="businessForm">
         <div class="dialog-heading">
-          <div><p class="eyebrow">BUSINESS SETTINGS</p><h2 id="businessDialogHeading">Add business</h2></div>
-          <button class="dialog-close" id="closeBusinessDialog" type="button" aria-label="Close business form">×</button>
+          <div>
+            <p class="eyebrow">BUSINESS SETTINGS</p>
+            <h2 id="businessDialogHeading">Add business</h2>
+          </div>
+          <button
+            class="dialog-close"
+            id="closeBusinessDialog"
+            type="button"
+            aria-label="Close business form"
+          >
+            ×
+          </button>
         </div>
-        <label class="form-field" for="businessNameInput">Business name<input id="businessNameInput" name="name" type="text" minlength="2" maxlength="40" required /></label>
-        <label class="form-field" for="businessAccentInput">Brand accent<input id="businessAccentInput" name="accent" type="color" value="#e77c1f" /></label>
-        <p class="form-message" id="businessFormError" role="alert" aria-live="polite"></p>
-        <div class="dialog-actions"><button class="button button-soft" id="cancelBusinessButton" type="button">Cancel</button><button class="button button-primary" id="saveBusinessButton" type="submit">Add business</button></div>
+        <label class="form-field" for="businessNameInput"
+          >Business name<input
+            id="businessNameInput"
+            name="name"
+            type="text"
+            minlength="2"
+            maxlength="40"
+            required
+        /></label>
+        <label class="form-field" for="businessAccentInput"
+          >Brand accent<input
+            id="businessAccentInput"
+            name="accent"
+            type="color"
+            value="#e77c1f"
+        /></label>
+        <p
+          class="form-message"
+          id="businessFormError"
+          role="alert"
+          aria-live="polite"
+        ></p>
+        <div class="dialog-actions">
+          <button
+            class="button button-soft"
+            id="cancelBusinessButton"
+            type="button"
+          >
+            Cancel</button
+          ><button
+            class="button button-primary"
+            id="saveBusinessButton"
+            type="submit"
+          >
+            Add business
+          </button>
+        </div>
       </form>
     </dialog>
     <div class="toast" id="appToast" role="status" aria-live="polite"></div>

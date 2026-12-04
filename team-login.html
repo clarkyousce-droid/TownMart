@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f3a23e" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="assets/townmart-app-icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="assets/townmart-app-icon-192.png" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Town Mart | Team Sign In</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="js/firebase.js?v=8"></script>
+    <script src="js/mock-data.js" defer></script>
+    <script src="js/app.js" defer></script>
+    <script src="js/install-app.js" defer></script>
+  </head>
+  <body class="login-body" data-login-portal="team">
+    <main class="login-page">
+      <div class="login-topline">
+        <button
+          class="login-download-button"
+          id="installAppButton"
+          type="button"
+        >
+          <span aria-hidden="true">↓</span> Download App
+        </button>
+      </div>
+      <div
+        class="login-art"
+        role="img"
+        aria-label="Illustration of a cozy shop with coffee, shelves, and friendly characters"
+      ></div>
+      <div class="login-art-copy">
+        <p class="eyebrow">TOWN MART</p>
+        <h2>Inventory Management System</h2>
+        <p>Everything your store needs, all in one place.</p>
+      </div>
+      <section class="login-panel" aria-labelledby="loginHeading">
+        <div class="brand brand-login">
+          <span class="brand-seal">TM</span><span>Town Mart</span>
+        </div>
+        <p class="eyebrow">PORTAL</p>
+        <h1 id="loginHeading">Welcome back!</h1>
+        <p class="login-intro">Sign in to manage your store inventory.</p>
+        <form class="login-form" id="loginForm">
+          <label for="loginEmail">Username</label>
+          <input
+            id="loginEmail"
+            name="username"
+            type="text"
+            placeholder="Enter your username"
+            autocomplete="username"
+            required
+          />
+          <label for="loginPassword">Password</label>
+          <input
+            id="loginPassword"
+            name="password"
+            type="password"
+            placeholder="Enter your password"
+            autocomplete="current-password"
+            required
+          />
+          <label class="password-toggle"
+            ><input id="loginShowPassword" type="checkbox" /> Show
+            password</label
+          >
+          <p
+            class="form-message login-error"
+            id="loginError"
+            role="alert"
+            hidden
+          ></p>
+          <button
+            class="button button-primary login-submit"
+            id="loginSubmitButton"
+            type="submit"
+          >
+            <span id="loginSubmitLabel">ADMIN LOGIN</span>
+          </button>
+          <a class="forgot-link" id="forgotPasswordLink" href="#loginHeading"
+            >Forgot Password?</a
+          >
+        </form>
+      </section>
+      <footer class="login-credit">
+        <img
+          src="assets/sleepydevs-coding-cat-logo.png"
+          alt="SleepyDevs Coding Cat logo"
+        />
+        <span
+          ><strong>SleepyDevs</strong
+          ><small>© 2026 SleepyDevs. All rights reserved.</small></span
+        >
+      </footer>
+      <dialog
+        class="app-dialog install-app-dialog"
+        id="installAppHelp"
+        aria-labelledby="installAppHeading"
+      >
+        <div class="dialog-form">
+          <div class="dialog-heading">
+            <div>
+              <p class="eyebrow">TOWN MART</p>
+              <h2 id="installAppHeading">Install the app</h2>
+            </div>
+            <button
+              class="dialog-close"
+              id="closeInstallAppHelp"
+              type="button"
+              aria-label="Close"
+            >
+              ×
+            </button>
+          </div>
+          <p id="installAppInstructions">
+            Use your browser menu and choose “Install app” or “Add to Home
+            Screen” to keep Town Mart on your device.
+          </p>
+          <div class="dialog-actions">
+            <button
+              class="button button-primary"
+              id="doneInstallAppHelp"
+              type="button"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      </dialog>
+    </main>
+  </body>
+</html>

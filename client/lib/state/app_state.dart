@@ -217,6 +217,8 @@ class AppState extends ChangeNotifier {
     required String store,
     String emoji = '',
     String photo = '',
+    String barcode = '',
+    String expiryDate = '',
   }) async {
     final result = await api.post('/api/products', {
       'name': name,
@@ -226,6 +228,8 @@ class AppState extends ChangeNotifier {
       'store': store,
       'emoji': emoji,
       'photo': photo,
+      'barcode': barcode,
+      'expiryDate': expiryDate,
     });
     if (!result.isOk) return result.error;
     await refreshProducts();
@@ -238,10 +242,10 @@ class AppState extends ChangeNotifier {
     required String name,
     required String category,
     required double price,
-    int? quantity,
     String store = '',
     String emoji = '',
     String photo = '',
+    String barcode = '',
   }) async {
     final body = <String, dynamic>{
       'name': name,
@@ -250,12 +254,19 @@ class AppState extends ChangeNotifier {
       'store': store,
       'emoji': emoji,
       'photo': photo,
+      'barcode': barcode,
     };
-    if (quantity != null) body['quantity'] = quantity;
     final result = await api.patch('/api/products/$id', body);
     if (!result.isOk) return result.error;
     await refreshProducts();
     await _loadCategories();
+    return null;
+  }
+
+  Future<String?> publishProduct(String id) async {
+    final result = await api.post('/api/products/$id/catalog', const {});
+    if (!result.isOk) return result.error;
+    await refreshProducts();
     return null;
   }
 
@@ -272,10 +283,11 @@ class AppState extends ChangeNotifier {
     required String productId,
     required int quantity,
     String direction = 'IN',
+    String expiryDate = '',
   }) async {
     final result = await api.post(
       '/api/products/$productId/stock-movements',
-      {'quantity': quantity, 'direction': direction},
+      {'quantity': quantity, 'direction': direction, 'expiryDate': expiryDate},
     );
     if (!result.isOk) return result.error;
     await refreshProducts();

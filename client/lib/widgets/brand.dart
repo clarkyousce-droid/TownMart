@@ -68,6 +68,31 @@ class BrandSeal extends StatelessWidget {
   }
 }
 
+class SleepyDevsCopyright extends StatelessWidget {
+  const SleepyDevsCopyright({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            ClipOval(
+              child: Image.asset(
+                'assets/sleepydevs-coding-cat-logo.png',
+                width: 24,
+                height: 24,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox(width: 24, height: 24),
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Text('© 2026 SleepyDevs', style: TextStyle(fontSize: 9)),
+          ],
+        ),
+      );
+}
+
 /// Rounded avatar circle used for the profile pill and account rows.
 class AvatarBadge extends StatelessWidget {
   const AvatarBadge({

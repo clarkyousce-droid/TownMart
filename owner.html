@@ -5,12 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#1d1d1d" />
     <meta name="robots" content="noindex, nofollow" />
-    <title>Owner Console | Administrator accounts</title>
+    <title>Town Mart | Admin Panel</title>
     <link rel="stylesheet" href="styles.css" />
-    <script src="mock-data.js" defer></script>
-    <script src="owner-config.js" defer></script>
-    <script type="module" src="firebase.js?v=6"></script>
-    <script src="app.js" defer></script>
+    <script src="js/mock-data.js" defer></script>
+    <script src="js/owner-config.js" defer></script>
+    <script type="module" src="js/firebase.js?v=8"></script>
+    <script src="js/app.js" defer></script>
   </head>
   <body class="owner-body">
     <main class="owner-shell">
@@ -18,50 +18,26 @@
         <div class="brand">
           <span class="brand-seal">TM</span><span>Town Mart</span>
         </div>
-        <p class="eyebrow">OWNER CONSOLE</p>
-        <h1>Administrator accounts</h1>
-        <p>
-          This area is separate from the staff and admin portals. Only the
-          owner access code can open it, and only it can create new Admin
-          accounts.
-        </p>
+        <p class="eyebrow">RESTRICTED TEAM ACCESS</p>
+        <h1>Admin Panel</h1>
+        <p>Register customers who will use Town Mart and monitor their accounts.</p>
         <p class="owner-note">
-          Keep this page on its own domain in production. The access code is
-          stored in <code>owner-config.js</code> and is not a substitute for
-          server-side authentication.
+          This is the Town Mart team panel. Business Owners use the separate Owner Panel to manage their stores.
         </p>
-        <a class="owner-back" href="index.html">Back to login</a>
+        <div class="owner-navigation">
+          <a class="owner-back" href="admin-panel.html">Owner Panel</a>
+        </div>
       </header>
 
-      <section id="ownerGate" class="owner-card" aria-labelledby="ownerGateHeading">
-        <p class="eyebrow">RESTRICTED</p>
-        <h2 id="ownerGateHeading">Unlock owner console</h2>
-        <p class="owner-hint">
-          Enter the owner access code to create or manage administrator
-          accounts.
-        </p>
-        <form id="ownerUnlockForm" class="login-form owner-form">
-          <label for="ownerAccessCode">Owner access code</label>
-          <input
-            id="ownerAccessCode"
-            type="password"
-            autocomplete="off"
-            placeholder="Enter owner access code"
-            required
-          />
-          <p
-            class="form-message login-error"
-            id="ownerGateError"
-            role="alert"
-            hidden
-          ></p>
-          <button
-            class="button button-primary login-submit"
-            id="ownerUnlockButton"
-            type="submit"
-          >
-            UNLOCK
-          </button>
+      <section id="ownerGate" class="owner-card owner-gate" aria-labelledby="ownerGateHeading">
+        <p class="eyebrow">TOWN MART TEAM</p>
+        <h2 id="ownerGateHeading">Enter team access code</h2>
+        <p class="owner-hint">Use the private Admin Panel code to continue.</p>
+        <form id="ownerUnlockForm" class="owner-form">
+          <label for="ownerAccessCode">Access code</label>
+          <input id="ownerAccessCode" type="password" autocomplete="current-password" required autofocus />
+          <p class="form-message login-error" id="ownerGateError" role="alert" hidden></p>
+          <button class="button button-primary" id="ownerUnlockButton" type="submit">Open Admin Panel</button>
         </form>
       </section>
 
@@ -73,17 +49,23 @@
       >
         <div class="owner-console-head">
           <div>
-            <p class="eyebrow">OWNER CONSOLE</p>
-            <h2 id="ownerConsoleHeading">Administrator accounts</h2>
+            <p class="eyebrow">TOWN MART TEAM</p>
+            <h2 id="ownerConsoleHeading">Admin Panel</h2>
           </div>
-          <button
-            class="button button-soft"
-            id="ownerLockButton"
-            type="button"
-          >
-            Lock console
-          </button>
+          <label class="owner-appearance-control" for="ownerThemeModeInput">Appearance
+            <select id="ownerThemeModeInput" aria-label="Appearance mode">
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </label>
+          <button class="button button-soft" id="ownerLockButton" type="button">Lock panel</button>
         </div>
+
+        <nav class="owner-tabs" aria-label="Admin Panel sections" role="tablist">
+          <button class="owner-tab active" id="ownerRegistrationTab" type="button" role="tab" aria-selected="true" aria-controls="ownerRegistrationView">Register account</button>
+          <button class="owner-tab" id="ownerMonitoringTab" type="button" role="tab" aria-selected="false" aria-controls="ownerMonitoringView">Account monitoring</button>
+          <button class="owner-tab" id="ownerTeamTab" type="button" role="tab" aria-selected="false" aria-controls="ownerTeamView">Team Admins</button>
+        </nav>
 
         <p
           class="form-message owner-success"
@@ -91,10 +73,50 @@
           role="status"
           hidden
         ></p>
+        <p class="owner-hint" id="teamAccountNotice" role="status"></p>
 
+        <section class="owner-card owner-registration-view" id="ownerRegistrationView" role="tabpanel" aria-labelledby="ownerRegistrationTab">
+          <div class="settings-card-heading"><div><h3>Register a Business Owner</h3><p class="owner-hint">Create the customer's sign-in and their first business. They can add more businesses later in Owner Panel settings.</p></div></div>
+          <form id="teamBusinessOwnerForm" class="owner-account-form">
+            <label>Full name<input id="teamOwnerName" type="text" maxlength="60" autocomplete="name" required></label>
+            <label>Username<input id="teamOwnerUsername" type="text" minlength="3" maxlength="20" autocomplete="username" required></label>
+            <label>Email<input id="teamOwnerEmail" type="email" maxlength="120" autocomplete="email" required></label>
+            <label>Temporary password<input id="teamOwnerPassword" type="password" minlength="8" autocomplete="new-password" required></label>
+            <label>Confirm password<input id="teamOwnerConfirmPassword" type="password" minlength="8" autocomplete="new-password" required></label>
+            <label>First business name<input id="teamOwnerBusinessName" type="text" minlength="2" maxlength="40" required></label>
+            <p class="form-message login-error" id="teamOwnerError" role="alert" hidden></p>
+            <button class="button button-primary" id="teamOwnerCreateButton" type="submit">Create Business Owner account</button>
+          </form>
+        </section>
+
+        <section class="owner-card owner-monitoring-view" id="ownerMonitoringView" role="tabpanel" aria-labelledby="ownerMonitoringTab" hidden>
+          <div class="owner-managed-heading">
+            <div><h3>Account monitoring</h3><p class="owner-hint">Last activity is recorded when an account signs in to Town Mart. Accounts without recent activity are highlighted.</p></div>
+            <button class="button button-soft" id="refreshManagedAccounts" type="button">Refresh</button>
+          </div>
+          <div class="owner-monitoring-summary" aria-live="polite">
+            <article><strong id="monitorTotalCount">0</strong><span>Total accounts</span></article>
+            <article><strong id="monitorInactiveWeekCount">0</strong><span>Inactive 7+ days</span></article>
+            <article><strong id="monitorInactiveFortnightCount">0</strong><span>Inactive 14+ days</span></article>
+            <article><strong id="monitorNeverCount">0</strong><span>No sign-in recorded</span></article>
+          </div>
+          <div class="owner-monitoring-filters">
+            <label>Search accounts<input id="monitorSearch" type="search" placeholder="Name, email, username" /></label>
+            <label>Show<select id="monitorFilter"><option value="all">All accounts</option><option value="week">Inactive 7+ days</option><option value="fortnight">Inactive 14+ days</option><option value="never">No activity recorded</option></select></label>
+          </div>
+          <div class="owner-monitoring-table-wrap">
+            <table class="owner-monitoring-table">
+              <thead><tr><th>Account</th><th>Role</th><th>Business access</th><th>Last activity</th><th>Status</th></tr></thead>
+              <tbody id="businessOwnerList"></tbody>
+            </table>
+          </div>
+          <p class="owner-hint" id="businessOwnerEmpty" hidden>No accounts match this view.</p>
+        </section>
+
+        <section class="owner-team-view" id="ownerTeamView" role="tabpanel" aria-labelledby="ownerTeamTab" hidden>
         <div class="owner-grid">
           <form id="ownerAdminForm" class="owner-card owner-form">
-            <h3>Create Admin account</h3>
+            <h3>Create Team Admin</h3>
             <label for="ownerNameInput">Full name</label>
             <input id="ownerNameInput" type="text" autocomplete="name" required />
 
@@ -147,11 +169,6 @@
               </button>
             </div>
 
-            <fieldset class="owner-business-fieldset">
-              <legend>Business access</legend>
-              <div id="ownerBusinessOptions" class="business-check-list"></div>
-            </fieldset>
-
             <p
               class="form-message login-error"
               id="ownerAdminError"
@@ -164,22 +181,20 @@
               id="ownerSaveAdminButton"
               type="submit"
             >
-              CREATE ADMIN ACCOUNT
+              CREATE TEAM ADMIN ACCOUNT
             </button>
           </form>
 
           <div class="owner-card">
-            <h3>Existing administrators</h3>
-            <p class="owner-hint">
-              Admin accounts are hidden from the normal Admin Panel account
-              list.
-            </p>
+            <h3>Team Admin accounts</h3>
+            <p class="owner-hint">Team members have workspace-wide access. Changes to profile names appear here after refresh.</p>
             <div id="ownerAdminList" class="owner-admin-list"></div>
             <p id="ownerAdminEmpty" class="owner-hint" hidden>
               No administrator accounts yet.
             </p>
           </div>
         </div>
+        </section>
       </section>
     </main>
   </body>

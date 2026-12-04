@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../core/theme.dart';
 import '../state/app_state.dart';
+import '../widgets/brand.dart';
 
 /// Login portal: right-side illustration, left curved gray panel with mode
 /// switch, and the white login form.
@@ -75,6 +76,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   'assets/cafe-inventory-illustration.jpeg',
                   fit: BoxFit.cover,
                 ),
+              ),
+              const Positioned(
+                right: 8,
+                bottom: 8,
+                child: SleepyDevsCopyright(),
               ),
               Positioned(
                 top: 48,

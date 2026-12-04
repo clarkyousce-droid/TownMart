@@ -1,0 +1,25 @@
+{
+  "id": "./index.html",
+  "name": "Town Mart",
+  "short_name": "Town Mart",
+  "description": "Town Mart store inventory and checkout",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#dededc",
+  "theme_color": "#f3a23e",
+  "icons": [
+    {
+      "src": "./assets/townmart-app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/townmart-app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

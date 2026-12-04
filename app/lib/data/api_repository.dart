@@ -27,7 +27,7 @@ import 'repository.dart';
 /// Authentication uses a bearer token issued by `/api/auth/login`.
 class ApiRepository implements InventoryRepository {
   ApiRepository({required this.baseUrl, http.Client? client})
-      : _client = client ?? http.Client();
+    : _client = client ?? http.Client();
 
   final String baseUrl;
   final http.Client _client;
@@ -38,9 +38,9 @@ class ApiRepository implements InventoryRepository {
   String _activeBusinessId = 'townmart';
 
   Map<String, String> get _headers => {
-        'Content-Type': 'application/json',
-        if (_token != null) 'Authorization': 'Bearer $_token',
-      };
+    'Content-Type': 'application/json',
+    if (_token != null) 'Authorization': 'Bearer $_token',
+  };
 
   Uri _uri(String path) => Uri.parse('$baseUrl$path');
 
@@ -85,7 +85,8 @@ class ApiRepository implements InventoryRepository {
         ? <String, dynamic>{}
         : (jsonDecode(response.body) as Map<String, dynamic>);
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      final message = body['error']?.toString() ??
+      final message =
+          body['error']?.toString() ??
           body['message']?.toString() ??
           'Request failed (${response.statusCode})';
       throw InventoryException(message);
@@ -119,8 +120,9 @@ class ApiRepository implements InventoryRepository {
     final list = (body['businesses'] as List<dynamic>?) ?? const [];
     _data.businesses = {
       for (final entry in list)
-        (entry as Map<String, dynamic>)['id'] as String:
-            Business.fromJson(entry),
+        (entry as Map<String, dynamic>)['id'] as String: Business.fromJson(
+          entry,
+        ),
     };
   }
 
@@ -165,8 +167,9 @@ class ApiRepository implements InventoryRepository {
     _token = body['token'] as String?;
     final user = User.fromJson(body['user'] as Map<String, dynamic>);
     _currentUser = user;
-    _activeBusinessId =
-        user.businessIds.isNotEmpty ? user.businessIds.first : 'townmart';
+    _activeBusinessId = user.businessIds.isNotEmpty
+        ? user.businessIds.first
+        : 'townmart';
     await _refreshAll();
     return user;
   }
@@ -221,9 +224,8 @@ class ApiRepository implements InventoryRepository {
       _data.businesses[businessId]?.requests ?? const <StockRequest>[];
 
   @override
-  List<User> accounts() => _data.users
-      .where((user) => user.role != 'Admin')
-      .toList(growable: false);
+  List<User> accounts() =>
+      _data.users.where((user) => user.role != 'Admin').toList(growable: false);
 
   @override
   Profile profile() => _data.profile;
@@ -244,6 +246,8 @@ class ApiRepository implements InventoryRepository {
       'price': input.price,
       'photo': input.photo,
       'emoji': input.emoji,
+      'barcode': input.barcode,
+      'expiryDate': input.expiryDate,
     });
     await _refreshActiveBusinessData();
     return Product.fromJson(body['product'] as Map<String, dynamic>);
@@ -259,16 +263,48 @@ class ApiRepository implements InventoryRepository {
       'price': input.price,
       'photo': input.photo,
       'emoji': input.emoji,
+      'barcode': input.barcode,
     });
     await _refreshActiveBusinessData();
     return Product.fromJson(body['product'] as Map<String, dynamic>);
   }
 
   @override
-  Future<void> addStock(String productId, int quantity) async {
+  Future<void> addStock(
+    String productId,
+    int quantity,
+    String expiryDate,
+  ) async {
     await _post('/api/products/$productId/stock-movements', {
       'quantity': quantity,
       'direction': 'IN',
+      'expiryDate': expiryDate,
+    });
+    await _refreshActiveBusinessData();
+  }
+
+  @override
+  Future<void> adjustStock(
+    String productId,
+    int quantity,
+    String direction,
+  ) async {
+    await _post('/api/products/$productId/stock-movements', {
+      'quantity': quantity,
+      'direction': direction,
+    });
+    await _refreshActiveBusinessData();
+  }
+
+  @override
+  Future<void> moveCatalogStock(
+    String productId,
+    int quantity,
+    String direction,
+  ) async {
+    await _post('/api/products/$productId/catalog-movements', {
+      'quantity': quantity,
+      'direction': direction,
     });
     await _refreshActiveBusinessData();
   }
@@ -287,8 +323,7 @@ class ApiRepository implements InventoryRepository {
   Future<Sale> createSale(List<CartLine> lines) async {
     final body = await _post('/api/businesses/$_activeBusinessId/sales', {
       'items': [
-        for (final line in lines)
-          {'itemId': line.id, 'qty': line.quantity},
+        for (final line in lines) {'itemId': line.id, 'qty': line.quantity},
       ],
     });
     await _refreshActiveBusinessData();
@@ -337,9 +372,7 @@ class ApiRepository implements InventoryRepository {
 
   @override
   Future<void> resetStaffPassword(String accountId, String password) async {
-    await _post('/api/users/$accountId/password-reset', {
-      'password': password,
-    });
+    await _post('/api/users/$accountId/password-reset', {'password': password});
     await _refreshAccounts();
   }
 

@@ -19,6 +19,7 @@ class Permissions {
     'product.add',
     'checkout.create',
     'stock.add',
+    'stock.adjust',
     'request.create',
   };
 
@@ -40,6 +41,8 @@ class ProductInput {
     this.price = 0,
     this.photo = '',
     this.emoji = '',
+    this.barcode = '',
+    this.expiryDate = '',
   });
 
   final String name;
@@ -49,6 +52,8 @@ class ProductInput {
   final double price;
   final String photo;
   final String emoji;
+  final String barcode;
+  final String expiryDate;
 }
 
 /// Values captured by the create-account dialog.
@@ -122,7 +127,13 @@ abstract class InventoryRepository {
   // ---------------------------------------------------------------- products
   Future<Product> addProduct(ProductInput input);
   Future<Product> editProduct(String productId, ProductInput input);
-  Future<void> addStock(String productId, int quantity);
+  Future<void> addStock(String productId, int quantity, String expiryDate);
+  Future<void> adjustStock(String productId, int quantity, String direction);
+  Future<void> moveCatalogStock(
+    String productId,
+    int quantity,
+    String direction,
+  );
   Future<void> removeProducts(List<String> productIds);
 
   // ------------------------------------------------------------------ sales

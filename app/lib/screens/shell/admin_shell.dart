@@ -72,9 +72,16 @@ class _AdminShellState extends State<AdminShell> {
                     color: AppColors.frame,
                     borderRadius: BorderRadius.circular(5),
                   ),
-                  child: _page == AdminPage.panel
-                      ? _buildPanel(controller, narrow)
-                      : _buildAppPage(controller),
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: _page == AdminPage.panel
+                            ? _buildPanel(controller, narrow)
+                            : _buildAppPage(controller),
+                      ),
+                      const SleepyDevsCopyright(),
+                    ],
+                  ),
                 ),
               ),
             ),

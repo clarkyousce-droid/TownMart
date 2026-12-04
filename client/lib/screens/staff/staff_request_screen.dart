@@ -1,6 +1,4 @@
-﻿import 'dart:async';
-
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme.dart';
@@ -17,6 +15,7 @@ class StaffRequestScreen extends StatefulWidget {
 class _StaffRequestScreenState extends State<StaffRequestScreen> {
   final _type = TextEditingController();
   final _details = TextEditingController();
+  bool _sending = false;
 
   static const _types = ['Restock product', 'Add a new product', 'Other'];
 
@@ -67,14 +66,15 @@ class _StaffRequestScreenState extends State<StaffRequestScreen> {
             const SizedBox(width: 8),
             AppButton(label: 'Cancel', variant: AppButtonVariant.cancel),
             const SizedBox(width: 8),
-            AppButton(label: 'Confirm', variant: AppButtonVariant.primary, onPressed: () => _submit(app)),
+            AppButton(label: _sending ? 'Sending…' : 'Confirm', variant: AppButtonVariant.primary, onPressed: _sending ? null : () => _submit(app)),
           ]),
         ],
       ),
     );
   }
 
-  void _submit(AppState app) {
+  Future<void> _submit(AppState app) async {
+    if (_sending) return;
     if (!_canCreate(app)) {
       app.notify("You don't have access to create requests.");
       return;
@@ -85,16 +85,16 @@ class _StaffRequestScreenState extends State<StaffRequestScreen> {
       app.notify('Choose a request type and enter details.');
       return;
     }
-    unawaited(
-      app.submitRequest(type: type, details: details).then((error) {
-        if (error != null) {
-          app.notify(error);
-          return;
-        }
-        _type.clear();
-        _details.clear();
-        app.notify('Request sent to the admin.');
-      }),
-    );
+    setState(() => _sending = true);
+    final error = await app.submitRequest(type: type, details: details);
+    if (!mounted) return;
+    setState(() => _sending = false);
+    if (error != null) {
+      app.notify(error);
+      return;
+    }
+    _type.clear();
+    _details.clear();
+    app.notify('Request sent to the admin.');
   }
 }

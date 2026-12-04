@@ -56,6 +56,8 @@ class LocalRepository implements InventoryRepository {
       await _persist();
     }
 
+    if (_pruneExpiredRequests()) await _persist();
+
     final sessionRaw = _store.read(_sessionKey);
     if (sessionRaw != null) {
       try {
@@ -112,7 +114,9 @@ class LocalRepository implements InventoryRepository {
 
     if (match == null || match.password != password) {
       if (match != null && !match.active) {
-        throw InventoryException('This account is disabled. Contact the admin.');
+        throw InventoryException(
+          'This account is disabled. Contact the admin.',
+        );
       }
       throw InventoryException('Incorrect username or password');
     }
@@ -166,7 +170,8 @@ class LocalRepository implements InventoryRepository {
   AppData get data => _data;
 
   @override
-  List<Business> businesses() => _data.businesses.values.toList(growable: false);
+  List<Business> businesses() =>
+      _data.businesses.values.toList(growable: false);
 
   @override
   Business activeBusiness() {
@@ -253,12 +258,29 @@ class LocalRepository implements InventoryRepository {
         'Check the product name, category, price, and stock amount.',
       );
     }
+    if (quantity > 0 && !_isValidExpiry(input.expiryDate)) {
+      throw InventoryException(
+        'Choose a valid expiry date today or later for the starting stock.',
+      );
+    }
 
     final duplicate = business.items.any(
       (item) => item.name.trim().toLowerCase() == name.toLowerCase(),
     );
     if (duplicate) {
       throw InventoryException('A product with this name already exists.');
+    }
+    final barcode = input.barcode.trim();
+    if (barcode.isNotEmpty &&
+        business.items.any(
+          (item) => [
+            item.barcode,
+            item.code ?? '',
+          ].any((value) => value.trim().toLowerCase() == barcode.toLowerCase()),
+        )) {
+      throw InventoryException(
+        'This barcode is already assigned to another product.',
+      );
     }
 
     final saved = Product(
@@ -273,6 +295,20 @@ class LocalRepository implements InventoryRepository {
       photo: input.photo.isEmpty ? null : input.photo,
       emoji: input.emoji.isEmpty ? null : input.emoji,
       createdAt: DateTime.now().toIso8601String(),
+      lastStockUpdateAt: quantity > 0 ? DateTime.now().toIso8601String() : null,
+      batches: quantity > 0
+          ? [
+              StockBatch(
+                id: makeId(),
+                quantity: quantity,
+                expiryDate: input.expiryDate,
+                receivedAt: DateTime.now().toIso8601String(),
+              ),
+            ]
+          : <StockBatch>[],
+      barcode: barcode,
+      checkoutQuantity: quantity,
+      catalogListed: true,
     );
 
     business.items.insert(0, saved);
@@ -287,7 +323,11 @@ class LocalRepository implements InventoryRepository {
       );
     }
 
-    _appendAction('PRODUCT_ADDED', '${saved.name} · ${saved.quantity} units', user);
+    _appendAction(
+      'PRODUCT_ADDED',
+      '${saved.name} · ${saved.quantity} units${quantity > 0 ? ' · expires ${input.expiryDate}' : ''}',
+      user,
+    );
     await _persist();
     return saved;
   }
@@ -314,6 +354,19 @@ class LocalRepository implements InventoryRepository {
     if (duplicate) {
       throw InventoryException('A product with this name already exists.');
     }
+    final barcode = input.barcode.trim();
+    if (barcode.isNotEmpty &&
+        business.items.any(
+          (item) =>
+              item.id != productId &&
+              [item.barcode, item.code ?? ''].any(
+                (value) => value.trim().toLowerCase() == barcode.toLowerCase(),
+              ),
+        )) {
+      throw InventoryException(
+        'This barcode is already assigned to another product.',
+      );
+    }
 
     final index = business.items.indexWhere((item) => item.id == productId);
     if (index < 0) throw InventoryException('Product could not be found.');
@@ -324,9 +377,10 @@ class LocalRepository implements InventoryRepository {
       category: input.category,
       store: input.store,
       priceCents: (price * 100).round(),
-      quantity: input.quantity,
+      quantity: existing.quantity,
       photo: input.photo,
       emoji: input.emoji,
+      barcode: barcode,
     );
     business.items[index] = updated;
 
@@ -347,7 +401,11 @@ class LocalRepository implements InventoryRepository {
   }
 
   @override
-  Future<void> addStock(String productId, int quantity) async {
+  Future<void> addStock(
+    String productId,
+    int quantity,
+    String expiryDate,
+  ) async {
     final user = currentUser;
     if (user == null || !Permissions.can(user.role, 'stock.add')) {
       throw InventoryException("You don't have access to add stock.");
@@ -355,6 +413,8 @@ class LocalRepository implements InventoryRepository {
     if (quantity < 1 || quantity > 100000) {
       throw InventoryException('Enter a whole quantity from 1 to 100,000.');
     }
+    if (!_isValidExpiry(expiryDate))
+      throw InventoryException('Choose a valid expiry date today or later.');
     final business = activeBusiness();
     final index = business.items.indexWhere((item) => item.id == productId);
     if (index < 0) throw InventoryException('Product could not be found.');
@@ -364,9 +424,134 @@ class LocalRepository implements InventoryRepository {
       throw InventoryException('Stock cannot exceed 100,000 units.');
     }
 
-    business.items[index] = item.copyWith(quantity: item.quantity + quantity);
+    final now = DateTime.now().toIso8601String();
+    final batches = [
+      ...item.activeBatches,
+      StockBatch(
+        id: makeId(),
+        quantity: quantity,
+        expiryDate: expiryDate,
+        receivedAt: now,
+      ),
+    ];
+    business.items[index] = item.copyWith(
+      quantity: item.quantity + quantity,
+      batches: batches,
+      lastStockUpdateAt: now,
+    );
     _recordStockMovement(item.id, quantity, 'IN', user);
-    _appendAction('STOCK_ADDED', '${item.name} · $quantity units', user);
+    _appendAction(
+      'STOCK_ADDED',
+      '${item.name} · $quantity units · expires $expiryDate',
+      user,
+    );
+    await _persist();
+  }
+
+  @override
+  Future<void> adjustStock(
+    String productId,
+    int quantity,
+    String direction,
+  ) async {
+    final user = currentUser;
+    if (user == null || !Permissions.can(user.role, 'stock.adjust')) {
+      throw InventoryException("You don't have access to adjust stock.");
+    }
+    if (quantity < 1 ||
+        quantity > 100000 ||
+        !['IN', 'OUT'].contains(direction)) {
+      throw InventoryException('Enter a whole quantity from 1 to 100,000.');
+    }
+    final business = activeBusiness();
+    final index = business.items.indexWhere((item) => item.id == productId);
+    if (index < 0) throw InventoryException('Product could not be found.');
+    final item = business.items[index];
+    if (direction == 'OUT' && quantity > item.quantity) {
+      throw InventoryException(
+        'Only ${item.quantity} units of ${item.name} are available.',
+      );
+    }
+    if (direction == 'IN' && item.quantity + quantity > 100000) {
+      throw InventoryException('Stock cannot exceed 100,000 units.');
+    }
+    final now = DateTime.now().toIso8601String();
+    final nextQuantity = direction == 'IN'
+        ? item.quantity + quantity
+        : item.quantity - quantity;
+    final nextCheckoutQuantity = direction == 'OUT'
+        ? (item.checkoutAvailableQuantity < nextQuantity
+              ? item.checkoutAvailableQuantity
+              : nextQuantity)
+        : item.checkoutAvailableQuantity;
+    final batches = direction == 'OUT'
+        ? _consumeBatches(item, quantity)
+        : [
+            ...item.activeBatches,
+            StockBatch(
+              id: makeId(),
+              quantity: quantity,
+              expiryDate: '',
+              receivedAt: now,
+            ),
+          ];
+    business.items[index] = item.copyWith(
+      quantity: direction == 'IN'
+          ? item.quantity + quantity
+          : item.quantity - quantity,
+      checkoutQuantity: nextCheckoutQuantity,
+      catalogListed: item.catalogListed && nextCheckoutQuantity > 0,
+      batches: batches,
+      lastStockUpdateAt: now,
+    );
+    _recordStockMovement(item.id, quantity, direction, user);
+    _appendAction(
+      direction == 'IN' ? 'STOCK_ADDED' : 'STOCK_DEDUCTED',
+      '${item.name} · $quantity units',
+      user,
+    );
+    await _persist();
+  }
+
+  @override
+  Future<void> moveCatalogStock(
+    String productId,
+    int quantity,
+    String direction,
+  ) async {
+    final user = currentUser;
+    if (user == null || !Permissions.can(user.role, 'product.edit')) {
+      throw InventoryException("You don't have access to move product stock.");
+    }
+    if (quantity < 1 ||
+        quantity > 100000 ||
+        !['TO_PRODUCTS', 'TO_INVENTORY'].contains(direction)) {
+      throw InventoryException('Enter a whole quantity from 1 to 100,000.');
+    }
+    final business = activeBusiness();
+    final index = business.items.indexWhere((item) => item.id == productId);
+    if (index < 0) throw InventoryException('Product could not be found.');
+    final item = business.items[index];
+    final listed = item.checkoutAvailableQuantity;
+    final inventory = item.quantity - listed;
+    if (direction == 'TO_PRODUCTS' && quantity > inventory)
+      throw InventoryException(
+        'Only $inventory units are available in Inventory.',
+      );
+    if (direction == 'TO_INVENTORY' && quantity > listed)
+      throw InventoryException('Only $listed units are available in Products.');
+    final next = direction == 'TO_PRODUCTS'
+        ? listed + quantity
+        : listed - quantity;
+    business.items[index] = item.copyWith(
+      checkoutQuantity: next,
+      catalogListed: next > 0,
+    );
+    _appendAction(
+      direction == 'TO_PRODUCTS' ? 'MOVED_TO_PRODUCTS' : 'MOVED_TO_INVENTORY',
+      '${item.name} · $quantity units',
+      user,
+    );
     await _persist();
   }
 
@@ -377,8 +562,9 @@ class LocalRepository implements InventoryRepository {
       throw InventoryException("You don't have access to remove products.");
     }
     final business = activeBusiness();
-    final removed =
-        business.items.where((item) => productIds.contains(item.id)).toList();
+    final removed = business.items
+        .where((item) => productIds.contains(item.id))
+        .toList();
     business.items.removeWhere((item) => productIds.contains(item.id));
 
     for (final item in removed) {
@@ -410,16 +596,20 @@ class LocalRepository implements InventoryRepository {
       if (item == null || qty < 1) {
         throw InventoryException('Review the checkout quantities.');
       }
-      if (qty > item.quantity) {
-        throw InventoryException('Only ${item.quantity} left of ${item.name}.');
+      if (qty > item.checkoutAvailableQuantity) {
+        throw InventoryException(
+          'Only ${item.checkoutAvailableQuantity} left of ${item.name} in checkout.',
+        );
       }
       final unitPriceCents = item.priceCents;
-      resolved.add(_ResolvedLine(
-        item: item,
-        qty: qty,
-        unitPriceCents: unitPriceCents,
-        subtotalCents: unitPriceCents * qty,
-      ));
+      resolved.add(
+        _ResolvedLine(
+          item: item,
+          qty: qty,
+          unitPriceCents: unitPriceCents,
+          subtotalCents: unitPriceCents * qty,
+        ),
+      );
     }
 
     if (resolved.isEmpty) {
@@ -427,18 +617,26 @@ class LocalRepository implements InventoryRepository {
     }
 
     for (final line in resolved) {
-      final index =
-          business.items.indexWhere((item) => item.id == line.item.id);
+      final index = business.items.indexWhere(
+        (item) => item.id == line.item.id,
+      );
       if (index >= 0) {
         final current = business.items[index];
-        business.items[index] =
-            current.copyWith(quantity: current.quantity - line.qty);
+        final now = DateTime.now().toIso8601String();
+        business.items[index] = current.copyWith(
+          quantity: current.quantity - line.qty,
+          checkoutQuantity: current.checkoutAvailableQuantity - line.qty,
+          batches: _consumeBatches(current, line.qty),
+          lastStockUpdateAt: now,
+        );
       }
       _recordStockMovement(line.item.id, line.qty, 'OUT', user);
     }
 
-    final totalCents =
-        resolved.fold<int>(0, (sum, line) => sum + line.subtotalCents);
+    final totalCents = resolved.fold<int>(
+      0,
+      (sum, line) => sum + line.subtotalCents,
+    );
     final sale = Sale(
       id: makeId(),
       businessId: business.id,
@@ -447,15 +645,17 @@ class LocalRepository implements InventoryRepository {
       role: user.role,
       timestamp: DateTime.now().toIso8601String(),
       items: resolved
-          .map((line) => SaleItem(
-                itemId: line.item.id,
-                nameSnapshot: line.item.name,
-                unitPriceCents: line.unitPriceCents,
-                qty: line.qty,
-                subtotalCents: line.subtotalCents,
-                unitPriceSnapshot: line.unitPriceCents / 100,
-                subtotal: line.subtotalCents / 100,
-              ))
+          .map(
+            (line) => SaleItem(
+              itemId: line.item.id,
+              nameSnapshot: line.item.name,
+              unitPriceCents: line.unitPriceCents,
+              qty: line.qty,
+              subtotalCents: line.subtotalCents,
+              unitPriceSnapshot: line.unitPriceCents / 100,
+              subtotal: line.subtotalCents / 100,
+            ),
+          )
           .toList(),
       totalCents: totalCents,
       total: totalCents / 100,
@@ -609,8 +809,9 @@ class LocalRepository implements InventoryRepository {
     if (user == null || !Permissions.can(user.role, 'account.manage')) {
       throw InventoryException("You don't have access to manage accounts.");
     }
-    final index = _data.users
-        .indexWhere((entry) => entry.id == accountId && entry.role != 'Admin');
+    final index = _data.users.indexWhere(
+      (entry) => entry.id == accountId && entry.role != 'Admin',
+    );
     if (index < 0) throw InventoryException('Account could not be found.');
 
     _data.users[index].active = active;
@@ -631,8 +832,9 @@ class LocalRepository implements InventoryRepository {
     if (password.length < 8) {
       throw InventoryException('Password must be at least 8 characters.');
     }
-    final index = _data.users
-        .indexWhere((entry) => entry.id == accountId && entry.role != 'Admin');
+    final index = _data.users.indexWhere(
+      (entry) => entry.id == accountId && entry.role != 'Admin',
+    );
     if (index < 0) throw InventoryException('Account could not be found.');
 
     _data.users[index].password = password;
@@ -676,12 +878,45 @@ class LocalRepository implements InventoryRepository {
 
   @override
   Future<void> resolveRequest(String requestId, String status) async {
+    final user = currentUser;
+    if (user == null || !user.isAdmin && user.role != 'Manager') {
+      throw InventoryException("You don't have access to resolve requests.");
+    }
+    final normalized = switch (status.toLowerCase()) {
+      'approve' || 'approved' => 'approved',
+      'deny' || 'denied' => 'denied',
+      _ => '',
+    };
+    if (normalized.isEmpty) {
+      throw InventoryException('Choose approve or deny.');
+    }
     final business = activeBusiness();
-    final index =
-        business.requests.indexWhere((request) => request.id == requestId);
+    final index = business.requests.indexWhere(
+      (request) => request.id == requestId,
+    );
     if (index < 0) throw InventoryException('Request could not be found.');
-    business.requests[index].status = status;
+    if (business.requests[index].status != 'pending') {
+      throw InventoryException('This request was already handled.');
+    }
+    business.requests[index].status = normalized;
+    business.requests[index].resolvedAt = DateTime.now().toUtc().toIso8601String();
     await _persist();
+  }
+
+  bool _pruneExpiredRequests() {
+    final cutoff = DateTime.now().toUtc().subtract(const Duration(days: 30));
+    var changed = false;
+    for (final business in _data.businesses.values) {
+      final before = business.requests.length;
+      business.requests.removeWhere((request) {
+        if (request.status == 'pending') return false;
+        final date = DateTime.tryParse(request.resolvedAt ?? '') ??
+            DateTime.tryParse(request.date);
+        return date != null && date.isBefore(cutoff);
+      });
+      if (business.requests.length != before) changed = true;
+    }
+    return changed;
   }
 
   // ------------------------------------------------------ profile/settings
@@ -698,7 +933,8 @@ class LocalRepository implements InventoryRepository {
     BusinessPreferences prefs,
   ) async {
     final business = _data.businesses[businessId];
-    if (business == null) throw InventoryException('Business could not be found.');
+    if (business == null)
+      throw InventoryException('Business could not be found.');
     business.preferences = prefs;
     await _persist();
   }
@@ -719,6 +955,42 @@ class LocalRepository implements InventoryRepository {
 
   // --------------------------------------------------------------- internals
 
+  bool _isValidExpiry(String value) {
+    final expiry = DateTime.tryParse(value);
+    if (expiry == null) return false;
+    final today = DateTime.now();
+    final date = DateTime(today.year, today.month, today.day);
+    final expiryDay = DateTime(expiry.year, expiry.month, expiry.day);
+    return !expiryDay.isBefore(date);
+  }
+
+  List<StockBatch> _consumeBatches(Product product, int quantity) {
+    final batches = product.activeBatches.toList()
+      ..sort((a, b) {
+        if (a.expiryDate.isEmpty) return b.expiryDate.isEmpty ? 0 : 1;
+        if (b.expiryDate.isEmpty) return -1;
+        return a.expiryDate.compareTo(b.expiryDate);
+      });
+    var remaining = quantity;
+    final updated = <StockBatch>[];
+    for (final batch in batches) {
+      final used = batch.quantity < remaining ? batch.quantity : remaining;
+      remaining -= used;
+      final left = batch.quantity - used;
+      if (left > 0) {
+        updated.add(
+          StockBatch(
+            id: batch.id,
+            quantity: left,
+            expiryDate: batch.expiryDate,
+            receivedAt: batch.receivedAt,
+          ),
+        );
+      }
+    }
+    return updated;
+  }
+
   void _recordStockMovement(
     String itemId,
     int quantity,
@@ -727,19 +999,21 @@ class LocalRepository implements InventoryRepository {
   ) {
     final business = activeBusiness();
     final actor = user ?? currentUser;
-    business.stockMovements.add(StockMovement(
-      id: makeId(),
-      businessId: business.id,
-      itemId: itemId,
-      direction: direction,
-      quantity: quantity,
-      userId: actor?.id ?? '',
-      userName: actor == null
-          ? ''
-          : (actor.name.isNotEmpty ? actor.name : actor.username),
-      role: actor?.role ?? '',
-      timestamp: DateTime.now().toIso8601String(),
-    ));
+    business.stockMovements.add(
+      StockMovement(
+        id: makeId(),
+        businessId: business.id,
+        itemId: itemId,
+        direction: direction,
+        quantity: quantity,
+        userId: actor?.id ?? '',
+        userName: actor == null
+            ? ''
+            : (actor.name.isNotEmpty ? actor.name : actor.username),
+        role: actor?.role ?? '',
+        timestamp: DateTime.now().toIso8601String(),
+      ),
+    );
   }
 
   void _appendAction(
@@ -752,20 +1026,24 @@ class LocalRepository implements InventoryRepository {
     actor ??= _data.users.isNotEmpty ? _data.users.first : null;
     if (actor == null) return;
 
-    final business = _data.businesses[businessId ?? _activeBusinessId] ??
+    final business =
+        _data.businesses[businessId ?? _activeBusinessId] ??
         (_data.businesses.isNotEmpty ? activeBusiness() : null);
     if (business == null) return;
 
-    business.history.insert(0, HistoryEntry(
-      id: makeId(),
-      businessId: business.id,
-      userId: actor.id,
-      userName: actor.name.isNotEmpty ? actor.name : actor.username,
-      role: actor.role,
-      action: action,
-      details: details,
-      timestamp: DateTime.now().toIso8601String(),
-    ));
+    business.history.insert(
+      0,
+      HistoryEntry(
+        id: makeId(),
+        businessId: business.id,
+        userId: actor.id,
+        userName: actor.name.isNotEmpty ? actor.name : actor.username,
+        role: actor.role,
+        action: action,
+        details: details,
+        timestamp: DateTime.now().toIso8601String(),
+      ),
+    );
   }
 
   Future<void> _persist() async {

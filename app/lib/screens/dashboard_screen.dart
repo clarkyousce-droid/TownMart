@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
+import '../../core/expiry.dart';
 import '../../core/utils.dart';
 import '../../models/models.dart';
 import '../../state/app_scope.dart';
 import '../../widgets/common.dart';
-import '../../widgets/qr_scanner.dart';
 import '../shell/admin_shell.dart';
 
 /// Inventory overview — `dashboard.html` + `initInventory()` in `app.js`.
@@ -70,8 +70,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (proceed != true || !mounted) return;
 
     final controller = AppScope.of(context);
-    final error = await controller
-        .run(() => controller.repo.removeProducts(_selected.toList()));
+    final error = await controller.run(
+      () => controller.repo.removeProducts(_selected.toList()),
+    );
     if (!mounted) return;
     if (error != null) {
       showAppToast(context, error);
@@ -93,20 +94,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final business = controller.activeBusiness;
     final products = controller.repo.products(business.id);
     final prefs = controller.repo.preferences(business.id);
-    final threshold = prefs.lowStockThreshold;
 
     final query = _query.trim().toLowerCase();
-    final visible = products.where((item) {
-      final haystack = '${item.name} ${item.category} ${item.store}'.toLowerCase();
-      return (query.isEmpty || haystack.contains(query)) &&
-          (_category.isEmpty || item.category == _category);
-    }).toList(growable: false);
-
-    final totalUnits =
-        products.fold<int>(0, (sum, item) => sum + item.quantity);
-    final low = products
-        .where((item) => item.quantity <= (item.lowStockThreshold ?? threshold))
+    final visible = products
+        .where((item) {
+          final haystack = '${item.name} ${item.category} ${item.store}'
+              .toLowerCase();
+          return (query.isEmpty || haystack.contains(query)) &&
+              (_category.isEmpty || item.category == _category);
+        })
         .toList(growable: false);
+
+    final totalUnits = products.fold<int>(
+      0,
+      (sum, item) => sum + item.quantity,
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -126,7 +128,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _overview(totalUnits: totalUnits, low: low),
+                    _overview(totalUnits: totalUnits, products: products),
                     const SizedBox(height: 8),
                     _titleRow(products, visible),
                     if (_selectMode) ...[
@@ -158,10 +160,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   // ------------------------------------------------------------- overview
 
-  Widget _overview({required int totalUnits, required List<Product> low}) {
+  Widget _overview({required int totalUnits, required List<Product> products}) {
     final controller = AppScope.of(context);
-    final products =
-        controller.repo.products(controller.activeBusiness.id).take(4).toList();
+    final products = controller.repo
+        .products(controller.activeBusiness.id)
+        .take(4)
+        .toList();
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -200,7 +204,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
         const SizedBox(width: 28),
-        Expanded(flex: 57, child: _lowStockNotice(low)),
+        Expanded(flex: 57, child: _expiryNotice(products)),
       ],
     );
   }
@@ -228,9 +232,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 height: _barHeight(products, i, maxStock),
                 decoration: const BoxDecoration(
                   color: Color(0xFFd77810),
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(3),
-                  ),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(3)),
                 ),
               ),
             ),
@@ -247,10 +249,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return value < 6 ? 6 : value;
   }
 
-  Widget _lowStockNotice(List<Product> low) {
-    final hasLow = low.isNotEmpty;
+  Widget _expiryNotice(List<Product> products) {
+    final expiring = expiringBatches(products);
+    final needsCheck = productsNeedingExpiryCheck(products);
+    final hasAlerts = expiring.isNotEmpty || needsCheck.isNotEmpty;
+    final lines = <String>[
+      for (final entry in expiring.take(2))
+        '${entry.product.name} · ${entry.days < 0
+            ? 'expired'
+            : entry.days == 0
+            ? 'today'
+            : '${entry.days}d'} · ${entry.batch.expiryDate}',
+      if (expiring.length > 2) '+${expiring.length - 2} more nearing expiry',
+      if (needsCheck.isNotEmpty)
+        'Check expiry: ${needsCheck.take(3).map((product) => product.name).join(', ')}${needsCheck.length > 3 ? ', +${needsCheck.length - 3} more' : ''}',
+    ];
     return Container(
-      constraints: const BoxConstraints(minHeight: 94),
+      constraints: const BoxConstraints(minHeight: 94, maxHeight: 150),
       padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 14),
       decoration: BoxDecoration(
         color: const Color(0xFFd7d7d6),
@@ -264,19 +279,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
             height: 40,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: hasLow
+              color: hasAlerts
                   ? const Color(0xFFfff0df)
                   : const Color(0xFFedf1e5),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
-              hasLow ? '!' : '✓',
+              hasAlerts ? '!' : '✓',
               style: TextStyle(
                 fontWeight: FontWeight.w800,
                 fontSize: 16,
-                color: hasLow
-                    ? const Color(0xFFc75338)
-                    : AppColors.green,
+                color: hasAlerts ? const Color(0xFFc75338) : AppColors.green,
               ),
             ),
           ),
@@ -286,17 +299,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  hasLow
-                      ? '${low.length} ${low.length == 1 ? 'low stock item' : 'low stock items'}'
-                      : 'You’re all set',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  expiring.isNotEmpty
+                      ? 'Products nearing expiry'
+                      : needsCheck.isNotEmpty
+                      ? 'Products to check for expiry'
+                      : 'Expiry watch is clear',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  hasLow
-                      ? 'Check items at or below their low-stock level.'
-                      : 'Low stock reminders will appear here.',
-                  style: const TextStyle(fontSize: 10, color: Color(0xFF807c76)),
+                  lines.isEmpty
+                      ? 'No active stock is nearing expiry or missing an expiry date.'
+                      : lines.join('\n'),
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    height: 1.35,
+                    color: Color(0xFF807c76),
+                  ),
                 ),
               ],
             ),
@@ -385,22 +409,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       child: Text(category),
                     ),
                 ],
-                onChanged: (value) =>
-                    setState(() => _category = value ?? ''),
+                onChanged: (value) => setState(() => _category = value ?? ''),
               ),
               AppButton(
                 label: _selectMode ? 'Done selecting' : 'Select items',
                 onPressed: _toggleSelectMode,
-              ),
-              AppButton(
-                label: '▦ Scan QR',
-                variant: AppButtonVariant.soft,
-                onPressed: () => openQrScanner(
-                  context,
-                  helpText:
-                      'Use a product QR code to find it quickly while '
-                      'managing inventory or selecting items.',
-                ),
               ),
               AppButton(
                 label: 'Remove ${_selected.length}',
@@ -430,22 +443,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
         spacing: 12,
-        children: [
-          const Text(
-            'Use a product QR code to find an item for this selection.',
-            style: TextStyle(fontSize: 10, color: Color(0xFF83766a)),
-          ),
-          AppButton(
-            label: '▦ Scan QR in multi-select',
-            variant: AppButtonVariant.soft,
-            onPressed: () => openQrScanner(
-              context,
-              helpText:
-                  'Use a product QR code to find it quickly while managing '
-                  'inventory or selecting items.',
-            ),
-          ),
-        ],
+        children: [],
       ),
     );
   }
@@ -510,12 +508,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
           crossAxisCount: _columnCount(),
           crossAxisSpacing: 12,
           mainAxisSpacing: 12,
-          mainAxisExtent: compact ? 208 : 246,
+          mainAxisExtent: compact ? 250 : 290,
         ),
         itemCount: visible.length,
         itemBuilder: (context, index) {
           final product = visible[index];
-          final code = product.code ??
+          final code =
+              product.code ??
               'TM-${(all.indexOf(product) + 1).toString().padLeft(3, '0')}';
           return _ProductCard(
             product: product,
@@ -579,9 +578,7 @@ class _ProductCard extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: selected
-                ? const Color(0x33f9dfdc)
-                : const Color(0x0b442715),
+            color: selected ? const Color(0x33f9dfdc) : const Color(0x0b442715),
             blurRadius: selected ? 8 : 10,
             spreadRadius: selected ? 2 : 0,
           ),
@@ -621,9 +618,7 @@ class _ProductCard extends StatelessWidget {
                               value: selected,
                               onChanged: (_) => onToggle(),
                               activeColor: const Color(0xFFd96c20),
-                              side: const BorderSide(
-                                color: Color(0xFF9a9a97),
-                              ),
+                              side: const BorderSide(color: Color(0xFF9a9a97)),
                               materialTapTargetSize:
                                   MaterialTapTargetSize.shrinkWrap,
                               visualDensity: VisualDensity.compact,
@@ -671,10 +666,7 @@ class _ProductCard extends StatelessWidget {
                   '${product.category} · ${product.store}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 9,
-                    color: Color(0xFF93877b),
-                  ),
+                  style: const TextStyle(fontSize: 9, color: Color(0xFF93877b)),
                 ),
               ),
               const SizedBox(width: 5),
@@ -706,6 +698,23 @@ class _ProductCard extends StatelessWidget {
               fontWeight: FontWeight.w700,
               color: Color(0xFF63452f),
             ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            nextExpiryLabel(product),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF87501e),
+            ),
+          ),
+          Text(
+            'Stock updated ${stockAgeDays(product)?.toString() ?? '—'}d ago · ${product.activeBatches.length} batch(es)',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 9, color: Color(0xFF83766a)),
           ),
         ],
       ),

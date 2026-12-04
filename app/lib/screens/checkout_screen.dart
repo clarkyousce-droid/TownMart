@@ -55,7 +55,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   void _add(Product product) {
     final current = checkoutCart.quantities[product.id] ?? 0;
-    if (current >= product.quantity) return;
+    if (current >= product.checkoutAvailableQuantity) return;
     checkoutCart.quantities[product.id] = current + 1;
     checkoutCart.changed();
   }
@@ -72,17 +72,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   void _increment(Product product) {
     final current = checkoutCart.quantities[product.id] ?? 0;
-    if (current >= product.quantity) return;
+    if (current >= product.checkoutAvailableQuantity) return;
     checkoutCart.quantities[product.id] = current + 1;
     checkoutCart.changed();
   }
 
   void _setQuantity(Product product, String raw) {
     final next = int.tryParse(raw.trim());
-    if (next == null || next < 1 || next > product.quantity) {
+    if (next == null || next < 1 || next > product.checkoutAvailableQuantity) {
       showAppToast(
         context,
-        'Enter a whole quantity from 1 to ${product.quantity}.',
+        'Enter a whole quantity from 1 to ${product.checkoutAvailableQuantity}.',
       );
       checkoutCart.changed();
       return;
@@ -125,14 +125,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final controller = AppScope.of(context);
     final business = controller.activeBusiness;
     final products = controller.repo.products(business.id);
-    final available = products.where((p) => p.quantity > 0).length;
+    final available = products
+        .where((p) => p.checkoutAvailableQuantity > 0)
+        .length;
 
     final query = _query.trim().toLowerCase();
-    final visible = products.where((product) {
-      final haystack = '${product.name} ${product.category}'.toLowerCase();
-      return (query.isEmpty || haystack.contains(query)) &&
-          (_category.isEmpty || product.category == _category);
-    }).toList(growable: false);
+    final visible = products
+        .where((product) {
+          final haystack = '${product.name} ${product.category}'.toLowerCase();
+          if (product.checkoutAvailableQuantity < 1) return false;
+          return (query.isEmpty || haystack.contains(query)) &&
+              (_category.isEmpty || product.category == _category);
+        })
+        .toList(growable: false);
 
     return ListenableBuilder(
       listenable: checkoutCart,
@@ -187,7 +192,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   /// Drops lines whose product vanished or sold out, exactly like `renderCart`.
   void _prune(List<Product> products) {
     checkoutCart.quantities.removeWhere((id, quantity) {
-      final live = products.any((p) => p.id == id && p.quantity > 0);
+      final live = products.any(
+        (p) => p.id == id && p.checkoutAvailableQuantity > 0,
+      );
       return !live || quantity < 1;
     });
   }
@@ -222,10 +229,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ],
         ),
         if (widget.onQrCheckout != null)
-          AppButton(
-            label: 'QR Checkout',
-            onPressed: widget.onQrCheckout,
-          ),
+          AppButton(label: 'QR Checkout', onPressed: widget.onQrCheckout),
       ],
     );
   }
@@ -291,10 +295,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     'Personal care',
                     'Other',
                   ])
-                    DropdownMenuItem(
-                      value: category,
-                      child: Text(category),
-                    ),
+                    DropdownMenuItem(value: category, child: Text(category)),
                 ],
                 onChanged: (value) => setState(() => _category = value ?? ''),
               ),
@@ -326,8 +327,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     mainAxisExtent: 168,
                   ),
                   itemCount: visible.length,
-                  itemBuilder: (context, index) =>
-                      _productCard(visible[index]),
+                  itemBuilder: (context, index) => _productCard(visible[index]),
                 );
               },
             ),
@@ -337,7 +337,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   Widget _productCard(Product product) {
-    final outOfStock = product.quantity < 1;
+    final outOfStock = product.checkoutAvailableQuantity < 1;
     final inCart = checkoutCart.quantities[product.id] ?? 0;
     return Opacity(
       opacity: outOfStock ? 0.5 : 1,
@@ -379,7 +379,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '${product.category} · ${product.quantity} in stock',
+                  '${product.category} · ${product.checkoutAvailableQuantity} in stock',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 9, color: AppColors.muted),
@@ -433,11 +433,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   Widget _placeholder() => const Center(
-        child: Text(
-          '▱',
-          style: TextStyle(fontSize: 30, color: Color(0xFFcf8a4b)),
-        ),
-      );
+    child: Text('▱', style: TextStyle(fontSize: 30, color: Color(0xFFcf8a4b))),
+  );
 
   // ------------------------------------------------------------ cart panel
 
@@ -580,7 +577,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 const SizedBox(height: 2),
                 Text(
                   '${moneyCents(product.priceCents)} each · '
-                  '${product.quantity} in stock',
+                  '${product.checkoutAvailableQuantity} in checkout',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 9, color: AppColors.muted),
@@ -607,8 +604,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   Widget _quantityControls(Product product, int quantity) {
     return Row(
       children: [
-        _stepButton('−', 'Decrease ${product.name} quantity',
-            () => _decrement(product)),
+        _stepButton(
+          '−',
+          'Decrease ${product.name} quantity',
+          () => _decrement(product),
+        ),
         SizedBox(
           width: 46,
           height: 26,
@@ -632,7 +632,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         _stepButton(
           '+',
           'Increase ${product.name} quantity',
-          quantity >= product.quantity ? null : () => _increment(product),
+          quantity >= product.checkoutAvailableQuantity
+              ? null
+              : () => _increment(product),
         ),
       ],
     );
@@ -653,7 +655,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             child: Center(
               child: Text(
                 label,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),
